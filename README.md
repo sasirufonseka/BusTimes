@@ -7,10 +7,10 @@ A simple, lightweight application for manually logging, organizing, and checking
 
 
 <p align="center">
-  <img src="images/timetable1.png" alt="Time Table Screen" width="250" />
-  <img src="images/arrivals.png" alt="Arrivals Screen" width="250" />
-  <img src="images/addtime.png" alt="Add bus Time " width="250" />
-  <img src="images/profile.png" alt="Profile Screen" width="250" />
+  <img src="images/timetable1.jpg" alt="Time Table Screen" width="250" />
+  <img src="images/arrivals.jpg" alt="Arrivals Screen" width="250" />
+  <img src="images/addtime.jpg" alt="Add bus Time " width="250" />
+  <img src="images/profile.jpg" alt="Profile Screen" width="250" />
 </p>
 
 
