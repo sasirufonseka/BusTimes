@@ -10,7 +10,8 @@ A simple, lightweight application for manually logging, organizing, and checking
 </p>
 <br>
 
-![Release](https://img.shields.io/badge/Release-v1.0.0-blue?style=flat-square)
+![Static Badge](https://img.shields.io/badge/Release-v1.0.0-blue?style=for-the-badge)
+
 
 
 ##  Features
