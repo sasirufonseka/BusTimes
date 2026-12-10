@@ -3,8 +3,8 @@
 A simple, lightweight application for manually logging, organizing, and checking bus departure times and routes.
 
 <p align="center">
-  <img src="images/timetable1.jpg" alt="Time Table Screen" width="250" />&nbsp
-  <img src="images/arrivals.jpg" alt="Arrivals Screen" width="250" />&nbsp
+  <img src="images/timetable1.jpg" alt="Time Table Screen" width="250" />&nbsp;
+  <img src="images/arrivals.jpg" alt="Arrivals Screen" width="250" />&nbsp;
   <img src="images/addtime.jpg" alt="Add bus Time " width="250" />
  
 </p>
@@ -15,7 +15,7 @@ A simple, lightweight application for manually logging, organizing, and checking
 
 ##  Features
 - **Manual Time Entry:** Easily add and save custom bus departure times from your bus stop.
-- **Daily arrival time tracking:** Easily add bus daily departure time and track avgerage departure time
+- **Daily arrival tracking:** Log when buses actually arrive each day and see the average arrival time.
 - **Route Organization:** Group your saved schedules by bus route or stop for quick lookup.
 - **Offline Storage:** All your saved bus schedules are stored locally on your device—no internet connection required.
 - **Clean Interface:** Built for fast, distraction-free checking when you're on the go.
@@ -24,12 +24,21 @@ A simple, lightweight application for manually logging, organizing, and checking
 ##  Download
  **[Download the Latest Version here](https://github.com/sasirufonseka/BusTimes/releases/latest)**
 
+## Requirements
+
+- **Platform:** ![Static Badge](https://img.shields.io/badge/Android-blue?style=flat&logo=android)
+- **Minimum Android version:** ![Static Badge](https://img.shields.io/badge/Android-8.0%20(API%2026)-blue?logo=android)
+ or higher
+- **Internet:** ![Static Badge](https://img.shields.io/badge/Not_required-red)
+
 
 ##  Getting Started
 
 1. **Download the App:** Go to the [Releases](https://github.com/sasirufonseka/BusTimes/releases/latest) page and download the latest app file.
 2. **Install & Open:** Open the downloaded file to install and launch **BusTimes** on your device.
-3. **Add Your First Bus Time:** Tap/click **(+)button** , enter the bus route and departure time,starting point,bus type, and save it.
+   > **Note:** Since this is an APK install, Android may ask you to allow "Install from unknown sources" for your browser or file manager. This is normal.
+   
+3. **Add Your First Bus Time:** Tap/click **(+)button** , enter the bus route and departure time, starting point, bus type, and save it.
 4. **Check Your Times:** View your saved bus schedules anytime directly from the home screen.
 
 
