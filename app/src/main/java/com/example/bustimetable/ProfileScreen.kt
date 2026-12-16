@@ -1,35 +1,41 @@
 package com.example.bustimetable
 
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -39,7 +45,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -54,9 +59,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import androidx.compose.material3.FilledTonalButton
+
+private const val PROFILE_PREFS = "bustimes_profile_prefs"
+private const val KEY_HOME_STOP = "default_home_stop"
+
+private fun loadDefaultStop(ctx: Context): String =
+    ctx.getSharedPreferences(PROFILE_PREFS, Context.MODE_PRIVATE).getString(KEY_HOME_STOP, "") ?: ""
+
+private fun saveDefaultStop(ctx: Context, stop: String) {
+    ctx.getSharedPreferences(PROFILE_PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .putString(KEY_HOME_STOP, stop.trim())
+        .apply()
+}
 
 // ---------- TAB 3: PROFILE ----------
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -70,10 +90,12 @@ fun ProfileScreen(dao: BusDao) {
     val arrivalCount by dao.arrivalCount().collectAsState(initial = 0)
 
     var name by remember { mutableStateOf(loadName(ctx)) }
+    var defaultStop by remember { mutableStateOf(loadDefaultStop(ctx)) }
     var photoVersion by remember { mutableIntStateOf(0) }
     val photo = remember(photoVersion) { loadProfileImage(ctx) }
 
     var showNameDialog by remember { mutableStateOf(false) }
+    var showStopDialog by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
     var pendingJson by remember { mutableStateOf<String?>(null) }
     var importPreview by remember { mutableStateOf<List<ExportRoute>?>(null) }
@@ -115,113 +137,233 @@ fun ProfileScreen(dao: BusDao) {
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Profile") }) },
         snackbarHost = { SnackbarHost(snackbar) }
     ) { pad ->
         Column(
-            Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            modifier = Modifier
+                .padding(pad)
+                .background(MaterialTheme.colorScheme.background)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-
-            // ----- personal details -----
-            Card(Modifier.fillMaxWidth()) {
+            // ---------- HERO HEADER + CLEAN RIDER CARD ----------
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .padding(horizontal = 16.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
                 Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    if (photo != null) {
-                        Image(
-                            photo,
-                            contentDescription = "Profile photo",
-                            modifier = Modifier
-                                .size(72.dp)
-                                .clip(CircleShape),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Surface(
-                            modifier = Modifier.size(72.dp),
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(36.dp))
-                            }
-                        }
-                    }
-
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
+                    Column {
                         Text(
-                            text = name.ifBlank { "Your name" },
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            color = if (name.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant
-                            else MaterialTheme.colorScheme.onSurface
+                            text = "BUSTIMES",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
                         )
+                        Text(
+                            text = "Profile",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        shape = CircleShape
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Person,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .padding(10.dp)
+                                .size(22.dp)
+                        )
+                    }
+                }
 
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                ElevatedCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.elevatedCardColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        if (photo != null) {
+                            Image(
+                                photo,
+                                contentDescription = "Profile photo",
+                                modifier = Modifier
+                                    .size(76.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        photoPicker.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    },
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Surface(
+                                modifier = Modifier
+                                    .size(76.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        photoPicker.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    },
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Default.Person,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(36.dp),
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            TextButton(
-                                onClick = { showNameDialog = true },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                            ) { Text("Edit name") }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = name.ifBlank { "Your name" },
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = if (name.isBlank()) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = { showNameDialog = true },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Edit,
+                                        contentDescription = "Edit name",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
 
-                            TextButton(
-                                onClick = {
-                                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                            ) { Text(if (photo == null) "Add photo" else "Change photo") }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        photoPicker.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(34.dp)
+                                ) {
+                                    Text(
+                                        text = if (photo == null) "Add photo" else "Change photo",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
 
-                            if (photo != null) {
-                                TextButton(
-                                    onClick = { deleteProfileImage(ctx); photoVersion++ },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                                ) { Text("Remove photo") }
+                                if (photo != null) {
+                                    OutlinedButton(
+                                        onClick = { deleteProfileImage(ctx); photoVersion++ },
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                        modifier = Modifier.height(34.dp)
+                                    ) {
+                                        Text(
+                                            text = "Remove",
+                                            style = MaterialTheme.typography.labelMedium
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // ----- stats -----
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatRow("Routes saved", routeCount)
-                    StatRow("Bus times saved", busCount)
-                    StatRow("Arrivals recorded", arrivalCount)
+            // ---------- 3-COLUMN STATS STRIP + BACKUP ----------
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    StatTile(label = "Routes", value = routeCount, modifier = Modifier.weight(1f))
+                    StatTile(label = "Buses", value = busCount, modifier = Modifier.weight(1f))
+                    StatTile(label = "Arrivals", value = arrivalCount, modifier = Modifier.weight(1f))
                 }
-            }
 
-            // ----- backup and sharing -----
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Route backup and sharing", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Exports routes and bus times only. Your name, photo and settings are never included.",
-                        style = MaterialTheme.typography.bodySmall
+                ElevatedCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.elevatedCardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = { showExport = true },
-                            enabled = routes.isNotEmpty(),
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Export routes") }
-                        OutlinedButton(
-                            onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Import routes") }
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "BACKUP & SHARING",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            "Exports routes and bus times only. Your name, photo and settings stay private.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { showExport = true },
+                                enabled = routes.isNotEmpty(),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Export routes") }
+                            OutlinedButton(
+                                onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Import routes") }
+                        }
                     }
                 }
+
+                Spacer(Modifier.height(14.dp))
             }
         }
     }
@@ -230,12 +372,15 @@ fun ProfileScreen(dao: BusDao) {
         var draft by remember { mutableStateOf(name) }
         AlertDialog(
             onDismissRequest = { showNameDialog = false },
-            title = { Text("Your name") },
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Your name", fontWeight = FontWeight.Bold) },
             text = {
                 OutlinedTextField(
-                    draft, { draft = it.take(40) },
+                    value = draft,
+                    onValueChange = { draft = it.take(40) },
                     label = { Text("Name") },
-                    singleLine = true
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp)
                 )
             },
             confirmButton = {
@@ -246,6 +391,32 @@ fun ProfileScreen(dao: BusDao) {
                 }) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { showNameDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showStopDialog) {
+        var stopDraft by remember { mutableStateOf(defaultStop) }
+        AlertDialog(
+            onDismissRequest = { showStopDialog = false },
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Default boarding stop", fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = stopDraft,
+                    onValueChange = { stopDraft = it.take(40) },
+                    label = { Text("e.g. Panadura or SLIIT") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp)
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    saveDefaultStop(ctx, stopDraft)
+                    defaultStop = stopDraft.trim()
+                    showStopDialog = false
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showStopDialog = false }) { Text("Cancel") } }
         )
     }
 
@@ -283,10 +454,33 @@ fun ProfileScreen(dao: BusDao) {
 }
 
 @Composable
-fun StatRow(label: String, value: Int) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
-        Text("$value", style = MaterialTheme.typography.titleMedium)
+private fun StatTile(label: String, value: Int, modifier: Modifier = Modifier) {
+    ElevatedCard(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 14.dp, horizontal = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = "$value",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -301,7 +495,8 @@ fun ExportDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Export routes") },
+        shape = RoundedCornerShape(24.dp),
+        title = { Text("Export routes", fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
@@ -367,7 +562,8 @@ fun ImportPreviewDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Import ${routes.size} route${if (routes.size > 1) "s" else ""}?") },
+        shape = RoundedCornerShape(24.dp),
+        title = { Text("Import ${routes.size} route${if (routes.size > 1) "s" else ""}?", fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),

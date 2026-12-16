@@ -19,25 +19,27 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -50,8 +52,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -59,9 +63,9 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
 
 // ---------- TAB 2: ARRIVALS (today board) ----------
-// background colour, text colour
 fun delayColors(x: Int): Pair<Color, Color> = when {
     x < -1 -> Color(0xFFBBDEFB) to Color(0xFF0D47A1)   // early
     x <= 1 -> Color(0xFFB9F6CA) to Color(0xFF0B3D1E)   // on time
@@ -73,9 +77,10 @@ fun delayColors(x: Int): Pair<Color, Color> = when {
 fun Pill(text: String, bg: Color, fg: Color) {
     Surface(color = bg, contentColor = fg, shape = MaterialTheme.shapes.small) {
         Text(
-            text,
-            Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-            style = MaterialTheme.typography.labelMedium
+            text = text,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Medium
         )
     }
 }
@@ -101,64 +106,170 @@ fun ArrivalsScreen(dao: BusDao) {
     val rid = selectedRoute?.id
     val shown = allBuses.filter { rid == null || it.routeId == rid }
 
-    // current time, refreshed every 30s
     var now by remember { mutableIntStateOf(LocalTime.now().let { it.hour * 60 + it.minute }) }
     LaunchedEffect(Unit) {
         while (true) {
             val t = LocalTime.now()
             now = t.hour * 60 + t.minute
-            delay(30_000)
+            delay(30.seconds)
         }
     }
-    // next bus stays highlighted for 10 min after its time
     val nextId = shown.firstOrNull { it.minutes + 10 >= now }?.id
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Arrivals") },
-                actions = {
-                    Box {
-                        TextButton(onClick = { menuOpen = true }) {
+    Scaffold { pad ->
+        LazyColumn(
+            modifier = Modifier
+                .padding(pad)
+                .background(MaterialTheme.colorScheme.background),
+            contentPadding = PaddingValues(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // ---------- MATCHING HERO HEADER WITH ROUTE FILTER ----------
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .padding(horizontal = 16.dp, vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
                             Text(
-                                selectedRoute?.name ?: "All routes",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 180.dp)
+                                text = "BUSTIMES",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
                             )
-                            Icon(Icons.Default.ArrowDropDown, null)
+                            Text(
+                                text = "Arrivals",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
                         }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text("All routes") },
-                                onClick = { selectedId = null; menuOpen = false }
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            shape = CircleShape
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Schedule,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .padding(10.dp)
+                                    .size(22.dp)
                             )
-                            routes.forEach { r ->
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            shape = CircleShape
+                        ) {
+                            Text(
+                                text = "${shown.size} scheduled buses",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+
+                        Box {
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                shape = CircleShape,
+                                modifier = Modifier.clip(CircleShape)
+                            ) {
+                                TextButton(
+                                    onClick = { menuOpen = true },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = selectedRoute?.name ?: "All routes",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.widthIn(max = 170.dp)
+                                    )
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                                }
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                 DropdownMenuItem(
-                                    text = { Text(r.name) },
-                                    onClick = { selectedId = r.id; menuOpen = false }
+                                    text = { Text("All routes") },
+                                    onClick = { selectedId = null; menuOpen = false }
                                 )
+                                routes.forEach { r ->
+                                    DropdownMenuItem(
+                                        text = { Text(r.name) },
+                                        onClick = { selectedId = r.id; menuOpen = false }
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            )
-        }
-    ) { pad ->
-        LazyColumn(
-            Modifier.padding(pad),
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (ready && allBuses.isEmpty()) {
-                item { Text("Add a route and some bus times on the Timetable tab first.") }
-            } else if (ready && shown.isEmpty()) {
-                item { Text("No buses on this route yet.") }
             }
+
+            if (ready && allBuses.isEmpty()) {
+                item {
+                    OutlinedCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        shape = RoundedCornerShape(20.dp)
+                    ) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("No buses to track yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                "Add a route and some bus times on the Routes tab first.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            } else if (ready && shown.isEmpty()) {
+                item {
+                    OutlinedCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        shape = RoundedCornerShape(20.dp)
+                    ) {
+                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("No buses on this route", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                "Try switching back to All routes above.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
             items(if (ready) shown else emptyList(), key = { it.id }) { b ->
+                val routeName = routeById[b.routeId]?.name.orEmpty()
+                val routeNo = routeName.trim().split(" ").firstOrNull()?.takeIf { it.any(Char::isDigit) }
                 BusArrivalCard(
                     bus = b,
-                    routeLabel = routeById[b.routeId]?.name?.substringBefore(' ') ?: "",
+                    routeNo = routeNo,
+                    routeName = routeName,
                     arrivals = arrivalsByBus[b.id].orEmpty(),
                     isNext = b.id == nextId,
                     onLog = { minutes ->
@@ -179,7 +290,8 @@ fun ArrivalsScreen(dao: BusDao) {
 @Composable
 fun BusArrivalCard(
     bus: Bus,
-    routeLabel: String,
+    routeNo: String?,
+    routeName: String,
     arrivals: List<Arrival>,
     isNext: Boolean,
     onLog: (Int) -> Unit,
@@ -193,20 +305,60 @@ fun BusArrivalCard(
         .map { it.minutes - bus.minutes }
     val avg = if (deltas.isEmpty()) null else deltas.average().roundToInt()
     val (nextBg, nextFg) = nextBusColors()
+    val (badgeBg, badgeFg) = routeBadgeColors(routeName)
 
-    Card(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isNext) nextBg else MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = if (isNext) nextFg else MaterialTheme.colorScheme.onSurfaceVariant
+    ElevatedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = if (isNext) nextBg else MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = if (isNext) nextFg else MaterialTheme.colorScheme.onSurface
         )
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(fmt(bus.minutes), style = MaterialTheme.typography.titleLarge)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (routeNo != null) {
+                            Surface(
+                                color = badgeBg,
+                                contentColor = badgeFg,
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = routeNo,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            text = fmt(bus.minutes),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (isNext) {
+                            Spacer(Modifier.width(8.dp))
+                            Surface(
+                                color = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                shape = CircleShape
+                            ) {
+                                Text(
+                                    text = "Next bus",
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
                     Text(
-                        "$routeLabel · ${bus.type} · from ${bus.startName}",
+                        text = "${bus.type} • from ${bus.startName}",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -217,12 +369,17 @@ fun BusArrivalCard(
             }
 
             if (avg == null) {
-                Text("No records yet", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "No records yet",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             } else {
                 val (bg, fg) = delayColors(avg)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     Pill("avg ${deltaText(avg)}", bg, fg)
                     Row(
@@ -233,7 +390,11 @@ fun BusArrivalCard(
                             Box(Modifier.size(10.dp).background(delayColors(d).second, CircleShape))
                         }
                     }
-                    Text("expect ~${fmt(bus.minutes + avg)}", style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        "expect ~${fmt(bus.minutes + avg)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
             }
 
@@ -243,12 +404,16 @@ fun BusArrivalCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(color = bg, contentColor = fg, shape = MaterialTheme.shapes.small) {
                         Row(
-                            Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Default.Check, null, Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Logged · ${deltaText(d)}", style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                "Logged • ${deltaText(d)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
                     TextButton(onClick = { onUndo(loggedToday) }) { Text("Undo") }
@@ -260,6 +425,7 @@ fun BusArrivalCard(
                             val t = LocalTime.now()
                             onLog(t.hour * 60 + t.minute)
                         },
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f)
                     ) { Text("Bus came now") }
                     OutlinedButton(
@@ -270,6 +436,7 @@ fun BusArrivalCard(
                                 bus.minutes / 60, bus.minutes % 60, false
                             ).show()
                         },
+                        shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalContentColor.current),
                         border = BorderStroke(1.dp, LocalContentColor.current.copy(alpha = 0.6f)),
                         modifier = Modifier.weight(1f)

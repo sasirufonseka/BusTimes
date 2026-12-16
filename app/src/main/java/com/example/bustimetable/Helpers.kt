@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
+
 val BUS_TYPES = listOf("Private", "CTB", "Luxury", "Highway")
 val ROUTE_17_VIA = listOf("Piliyandala", "Nugegoda")
 
@@ -28,6 +29,20 @@ fun viaColors(via: String): Pair<Color, Color> = when (via) {
     "Piliyandala" -> Color(0xFFE1BEE7) to Color(0xFF4A148C)
     "Nugegoda" -> Color(0xFFFFE0B2) to Color(0xFFE65100)
     else -> Color(0xFFE0E0E0) to Color(0xFF212121)
+}
+
+fun routeBadgeColors(routeName: String): Pair<Color, Color> {
+    val palette = listOf(
+        Color(0xFFD3E3FD) to Color(0xFF041E49), // Soft Blue
+        Color(0xFFE8DEF8) to Color(0xFF1D192B), // Soft Purple
+        Color(0xFFC4EED0) to Color(0xFF072711), // Soft Emerald
+        Color(0xFFFFE0B2) to Color(0xFF4A2800), // Soft Amber
+        Color(0xFFFFD8E4) to Color(0xFF31111D), // Soft Rose
+        Color(0xFFCCF2F4) to Color(0xFF002022)  // Soft Teal
+    )
+    val routeNo = routeName.trim().split(" ").firstOrNull().orEmpty()
+    val index = kotlin.math.abs(routeNo.hashCode()) % palette.size
+    return palette[index]
 }
 
 fun fmt(min: Int): String {

@@ -1,7 +1,9 @@
 package com.example.bustimetable
 
-import android.app.TimePickerDialog
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -48,7 +52,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -60,8 +66,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -69,54 +77,123 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
 
-// ---------- SCREEN 1: ROUTES (M3) ----------
-@OptIn(ExperimentalMaterial3Api::class)
+// ---------- SCREEN 1: ROUTES (MATCHING HOME HERO + COLORED ROUTE BADGES) ----------
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RouteListScreen(dao: BusDao, onOpen: (BusRoute) -> Unit) {
     val routes by dao.routes().collectAsState(initial = emptyList())
+    val allBuses by dao.allBuses().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var showAdd by remember { mutableStateOf(false) }
     var editingRoute by remember { mutableStateOf<BusRoute?>(null) }
+    var deletingRoute by remember { mutableStateOf<BusRoute?>(null) }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Bus Routes", fontWeight = FontWeight.Bold)
-                        Text(
-                            "${routes.size} saved routes",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            )
-        },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { showAdd = true },
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text("Add route") }
+                text = { Text("Add route", fontWeight = FontWeight.SemiBold) }
             )
         }
     ) { pad ->
         LazyColumn(
-            modifier = Modifier.padding(pad),
-            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier
+                .padding(pad)
+                .background(MaterialTheme.colorScheme.background),
+            contentPadding = PaddingValues(bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .padding(horizontal = 16.dp, vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text(
+                                text = "BUSTIMES",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "Bus Routes",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            shape = CircleShape
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DirectionsBus,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .padding(10.dp)
+                                    .size(22.dp)
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            shape = CircleShape
+                        ) {
+                            Text(
+                                text = "${routes.size} saved routes",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            shape = CircleShape
+                        ) {
+                            Text(
+                                text = "${allBuses.size} total buses",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             if (routes.isEmpty()) {
                 item {
                     ElevatedCard(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
                         shape = RoundedCornerShape(20.dp)
                     ) {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("No routes yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text(
-                                "Tap '+ Add route' below to create your first bus route and add departure times.",
+                                text = "No routes yet",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Tap '+ Add route' below to create your first bus route and add departure times.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -126,11 +203,21 @@ fun RouteListScreen(dao: BusDao, onOpen: (BusRoute) -> Unit) {
             }
 
             items(routes, key = { it.id }) { r ->
+                val parts = r.name.trim().split(" ", limit = 2)
+                val routeNo = parts.firstOrNull()?.takeIf { it.any(Char::isDigit) }
+                val routeTitle = if (routeNo != null && parts.size > 1) parts[1] else r.name
+                val (badgeBg, badgeFg) = routeBadgeColors(r.name)
+
                 ElevatedCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onOpen(r) },
-                    shape = RoundedCornerShape(18.dp),
+                        .padding(horizontal = 16.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .combinedClickable(
+                            onClick = { onOpen(r) },
+                            onLongClick = { deletingRoute = r }
+                        ),
+                    shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.elevatedCardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     )
@@ -139,27 +226,37 @@ fun RouteListScreen(dao: BusDao, onOpen: (BusRoute) -> Unit) {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = r.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Tap to view or add bus times",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        if (routeNo != null) {
+                            Surface(
+                                color = badgeBg,
+                                contentColor = badgeFg,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.widthIn(min = 56.dp)
+                            ) {
+                                Text(
+                                    text = routeNo,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
                         }
+
+                        Text(
+                            text = routeTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+
                         IconButton(onClick = { editingRoute = r }) {
                             Icon(Icons.Default.Edit, contentDescription = "Edit route")
-                        }
-                        IconButton(onClick = { scope.launch { dao.deleteRoute(r) } }) {
-                            Icon(
-                                Icons.Default.Delete,
-                                contentDescription = "Delete route",
-                                tint = MaterialTheme.colorScheme.error
-                            )
                         }
                     }
                 }
@@ -190,6 +287,28 @@ fun RouteListScreen(dao: BusDao, onOpen: (BusRoute) -> Unit) {
             }
         )
     }
+
+    deletingRoute?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deletingRoute = null },
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Delete route?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text("Remove \"${target.name}\" and its logged bus times? This cannot be undone.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        scope.launch { dao.deleteRoute(target) }
+                        deletingRoute = null
+                    }
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingRoute = null }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 // ---------- ADD / EDIT ROUTE DIALOG (ROUTE NO + START + ⇄ + END) ----------
@@ -200,7 +319,6 @@ fun RouteEditorDialog(
     onDismiss: () -> Unit,
     onSave: (String) -> Unit
 ) {
-    // Parse existing "100 Panadura - Colombo" if editing
     val parsed = remember(initialName) {
         val trimmed = initialName.trim()
         val match = Regex("^(\\d+[A-Za-z]?)\\s+(.*)$").find(trimmed)
@@ -295,7 +413,7 @@ fun BusListScreen(dao: BusDao, route: BusRoute, onBack: () -> Unit) {
         while (true) {
             val t = LocalTime.now()
             now = t.hour * 60 + t.minute
-            delay(30_000)
+            delay(30.seconds)
         }
     }
     val nextId = buses.firstOrNull { it.minutes >= now }?.id
@@ -427,7 +545,7 @@ fun BusListScreen(dao: BusDao, route: BusRoute, onBack: () -> Unit) {
     detailBus?.let { BusDetailDialog(dao, it) { detailBus = null } }
 }
 
-// ---------- ADD / EDIT BUS DIALOG (M3) ----------
+// ---------- ADD / EDIT BUS DIALOG WITH DIRECTION FLIP (⇄) & M3 TIME PICKER ----------
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun BusEditorDialog(
@@ -438,24 +556,40 @@ fun BusEditorDialog(
     onDismiss: () -> Unit,
     onSave: (String, String, Int, String?) -> Unit
 ) {
-    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val destinations by dao.destinations().collectAsState(initial = emptyList())
 
-    // Pre-fill starting stop from route name if adding new
-    val defaultStart = remember(route.name, initialBus) {
-        initialBus?.startName ?: route.name
-            .replaceFirst(Regex("^\\d+[A-Za-z]?\\s+"), "")
-            .split("-", "→")
-            .firstOrNull()
-            ?.trim()
-            .orEmpty()
+    val endpoints = remember(route.name) {
+        val clean = route.name.trim().replaceFirst(Regex("^\\d+[A-Za-z]?\\s+"), "")
+        val parts = clean.split("-", "→").map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.size >= 2) parts[0] to parts[1] else null
+    }
+
+    var isReversed by remember(initialBus, endpoints) {
+        mutableStateOf(
+            if (endpoints != null && initialBus != null) {
+                val (a, b) = endpoints
+                initialBus.startName.equals(b, ignoreCase = true) ||
+                        initialBus.startName.contains("→ $a", ignoreCase = true)
+            } else {
+                false
+            }
+        )
+    }
+
+    val dirFrom = endpoints?.let { if (isReversed) it.second else it.first }
+    val dirTo = endpoints?.let { if (isReversed) it.first else it.second }
+
+    val initialCleanStart = remember(initialBus, dirFrom) {
+        val raw = initialBus?.startName?.replace(Regex("\\s*\\(→\\s*[^)]+\\)$"), "")?.trim()
+        raw ?: dirFrom.orEmpty()
     }
 
     var type by remember { mutableStateOf(initialBus?.type ?: BUS_TYPES[0]) }
-    var start by remember { mutableStateOf(defaultStart) }
+    var start by remember { mutableStateOf(initialCleanStart) }
     var minutes by remember { mutableStateOf<Int?>(initialBus?.minutes) }
     var via by remember { mutableStateOf<String?>(initialBus?.via) }
+    var showTimePicker by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -466,6 +600,50 @@ fun BusEditorDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (dirFrom != null && dirTo != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "DIRECTION",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "$dirFrom → $dirTo",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            FilledTonalIconButton(
+                                onClick = {
+                                    val oldFrom = dirFrom
+                                    val newFrom = dirTo
+                                    isReversed = !isReversed
+                                    if (start.isBlank() || start.equals(oldFrom, ignoreCase = true)) {
+                                        start = newFrom
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    text = "⇄",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -502,7 +680,7 @@ fun BusEditorDialog(
                     ) {
                         destinations.forEach { d ->
                             InputChip(
-                                selected = start == d.name,
+                                selected = start.equals(d.name, ignoreCase = true),
                                 onClick = { start = d.name },
                                 label = { Text(d.name) },
                                 trailingIcon = {
@@ -522,18 +700,14 @@ fun BusEditorDialog(
                 OutlinedTextField(
                     value = start,
                     onValueChange = { start = it },
-                    label = { Text("Starting stop") },
+                    label = { Text("Boarding / Starting stop (e.g. SLIIT)") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 FilledTonalButton(
-                    onClick = {
-                        val initH = (minutes ?: 480) / 60
-                        val initM = (minutes ?: 480) % 60
-                        TimePickerDialog(ctx, { _, h, m -> minutes = h * 60 + m }, initH, initM, false).show()
-                    },
+                    onClick = { showTimePicker = true },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp)
                 ) {
@@ -545,9 +719,19 @@ fun BusEditorDialog(
             Button(
                 enabled = start.isNotBlank() && minutes != null,
                 onClick = {
-                    val name = start.trim().take(60)
-                    scope.launch { dao.addDestination(Destination(name)) }
-                    onSave(type, name, minutes!!, via)
+                    val cleanStop = start.trim().take(40)
+                    scope.launch { dao.addDestination(Destination(cleanStop)) }
+
+                    val savedStartName = if (
+                        dirFrom != null &&
+                        dirTo != null &&
+                        !cleanStop.equals(dirFrom, ignoreCase = true)
+                    ) {
+                        "$cleanStop (→ $dirTo)".take(60)
+                    } else {
+                        cleanStop
+                    }
+                    onSave(type, savedStartName, minutes!!, via)
                 }
             ) { Text("Save") }
         },
@@ -555,15 +739,27 @@ fun BusEditorDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
+
+    if (showTimePicker) {
+        BusTimePickerDialog(
+            initialMinutes = minutes ?: 480,
+            onDismiss = { showTimePicker = false },
+            onConfirm = { picked ->
+                minutes = picked
+                showTimePicker = false
+            }
+        )
+    }
 }
 
 // ---------- POPUP: ARRIVAL DETAILS FOR ONE BUS (M3) ----------
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BusDetailDialog(dao: BusDao, bus: Bus, onDismiss: () -> Unit) {
-    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val arrivals by dao.arrivals(bus.id).collectAsState(initial = emptyList())
+    val dateFormatter = remember { DateTimeFormatter.ofPattern("d MMM") }
+    var showCustomPicker by remember { mutableStateOf(false) }
 
     fun record(minutes: Int) {
         scope.launch {
@@ -598,8 +794,8 @@ fun BusDetailDialog(dao: BusDao, bus: Bus, onDismiss: () -> Unit) {
                     Text("From ${arrivals.size} records", style = MaterialTheme.typography.labelMedium)
                     HorizontalDivider()
                     arrivals.forEach { a ->
+                        val day = LocalDate.ofEpochDay(a.day).format(dateFormatter)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            val day = LocalDate.ofEpochDay(a.day).format(DateTimeFormatter.ofPattern("d MMM"))
                             Text(
                                 "$day · ${fmt(a.minutes)} (${deltaText(a.minutes - bus.minutes)})",
                                 modifier = Modifier.weight(1f)
@@ -619,16 +815,55 @@ fun BusDetailDialog(dao: BusDao, bus: Bus, onDismiss: () -> Unit) {
                         val t = LocalTime.now()
                         record(t.hour * 60 + t.minute)
                     }) { Text("Bus came now") }
-                    OutlinedButton(onClick = {
-                        TimePickerDialog(
-                            ctx,
-                            { _, h, m -> record(h * 60 + m) },
-                            bus.minutes / 60, bus.minutes % 60, false
-                        ).show()
-                    }) { Text("Add custom time") }
+                    OutlinedButton(onClick = { showCustomPicker = true }) {
+                        Text("Add custom time")
+                    }
                 }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+    )
+
+    if (showCustomPicker) {
+        BusTimePickerDialog(
+            initialMinutes = bus.minutes,
+            onDismiss = { showCustomPicker = false },
+            onConfirm = { picked ->
+                record(picked)
+                showCustomPicker = false
+            }
+        )
+    }
+}
+
+// ---------- M3 TIME PICKER DIALOG (USES APP THEME COLOURS) ----------
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BusTimePickerDialog(
+    initialMinutes: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit
+) {
+    val state = rememberTimePickerState(
+        initialHour = (initialMinutes / 60).coerceIn(0, 23),
+        initialMinute = (initialMinutes % 60).coerceIn(0, 59),
+        is24Hour = false
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        title = { Text("Select time", fontWeight = FontWeight.Bold) },
+        text = { TimePicker(state = state) },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(state.hour * 60 + state.minute) }) {
+                Text("OK", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
     )
 }

@@ -1,5 +1,3 @@
-@file:Suppress("DEPRECATION")
-
 package com.example.bustimetable
 
 import androidx.compose.foundation.background
@@ -35,6 +33,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalIconButton
@@ -43,7 +42,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -98,7 +96,7 @@ fun HomeSearchScreen(
     var startQuery by rememberSaveable { mutableStateOf("") }
     var endQuery by rememberSaveable { mutableStateOf("") }
     var activeField by rememberSaveable { mutableIntStateOf(0) } // 0 = FROM, 1 = TO
-    var onlyUpcoming by rememberSaveable { mutableStateOf(false) } // Default false so results always appear
+    var onlyUpcoming by rememberSaveable { mutableStateOf(false) }
 
     var now by remember { mutableIntStateOf(LocalTime.now().let { it.hour * 60 + it.minute }) }
     LaunchedEffect(Unit) {
@@ -124,40 +122,42 @@ fun HomeSearchScreen(
             val busStartLower = bus.startName.lowercase()
             val viaLower = bus.via?.lowercase().orEmpty()
 
-            // Parse "100 Panadura - Colombo" into origin & destination parts when available
             val cleanRoute = routeNameLower.replaceFirst(Regex("^\\d+[a-z]?\\s+"), "")
             val routeParts = cleanRoute.split("-", "→").map { it.trim() }.filter { it.isNotEmpty() }
-            val routeOrigin = routeParts.getOrNull(0).orEmpty()
-            val routeDest = routeParts.getOrNull(1).orEmpty()
+            val routeLeft = routeParts.getOrNull(0).orEmpty()
+            val routeRight = routeParts.getOrNull(1).orEmpty()
+
+            val explicitArrowDest = Regex("\\(→\\s*([^)]+)\\)").find(busStartLower)?.groupValues?.get(1)?.trim()
+            val busHeadingTo = when {
+                !explicitArrowDest.isNullOrEmpty() -> explicitArrowDest
+                routeLeft.isNotEmpty() && busStartLower.startsWith(routeLeft) -> routeRight
+                routeRight.isNotEmpty() && busStartLower.startsWith(routeRight) -> routeLeft
+                else -> ""
+            }
 
             val startMatches = s.isEmpty() ||
                     busStartLower.contains(s) ||
-                    routeNameLower.contains(s) ||
-                    viaLower.contains(s)
+                    viaLower.contains(s) ||
+                    (routeNameLower.contains(s) && (busHeadingTo.isEmpty() || !busHeadingTo.contains(s)))
 
             val endMatches = e.isEmpty() ||
-                    routeDest.contains(e) ||
-                    (routeParts.size < 2 && routeNameLower.contains(e)) ||
                     viaLower.contains(e) ||
-                    // Also allow matching if user typed the route number in either box
-                    routeNameLower.startsWith(e)
-
-            // Direction guard: if both Start and End are typed and route has "Origin - Dest",
-            // make sure Start isn't the Dest while End is the Origin.
-            val wrongDirection = s.isNotEmpty() && e.isNotEmpty() &&
-                    routeOrigin.isNotEmpty() && routeDest.isNotEmpty() &&
-                    routeDest.contains(s) && routeOrigin.contains(e)
+                    routeNameLower.startsWith(e) ||
+                    if (busHeadingTo.isNotEmpty()) {
+                        busHeadingTo.contains(e)
+                    } else {
+                        routeNameLower.contains(e)
+                    }
 
             val upcoming = bus.minutes + 10 >= now
             if (onlyUpcoming && !upcoming) return@mapNotNull null
 
-            if (startMatches && endMatches && !wrongDirection) {
+            if (startMatches && endMatches) {
                 SearchBusMatch(bus = bus, route = route, isUpcoming = upcoming)
             } else {
                 null
             }
         }.sortedWith(
-            // Show upcoming buses first, then earlier/next-day buses in chronological order
             compareByDescending<SearchBusMatch> { it.isUpcoming }
                 .thenBy { it.bus.minutes }
         )
@@ -174,7 +174,7 @@ fun HomeSearchScreen(
         contentPadding = PaddingValues(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // ---------- ATTRACTIVE MATERIAL 3 HERO HEADER + SEARCH CARD ----------
+        // ---------- HERO HEADER + SEARCH CARD ----------
         item {
             Column(
                 modifier = Modifier
@@ -184,7 +184,6 @@ fun HomeSearchScreen(
                     .padding(horizontal = 16.dp, vertical = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Header Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -219,7 +218,6 @@ fun HomeSearchScreen(
                     }
                 }
 
-                // Elevated Search Card inside Hero
                 ElevatedCard(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(22.dp),
@@ -256,7 +254,6 @@ fun HomeSearchScreen(
                             }
                         }
 
-                        // Saved Route Dropdown
                         ExposedDropdownMenuBox(
                             expanded = routeMenuOpen,
                             onExpandedChange = { routeMenuOpen = it }
@@ -273,7 +270,7 @@ fun HomeSearchScreen(
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                             )
 
                             ExposedDropdownMenu(
@@ -305,7 +302,6 @@ fun HomeSearchScreen(
                             }
                         }
 
-                        // Manage / Add Routes shortcut
                         TextButton(
                             onClick = onManageRoutes,
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
@@ -317,7 +313,6 @@ fun HomeSearchScreen(
 
                         HorizontalDivider()
 
-                        // FROM Input
                         OutlinedTextField(
                             value = startQuery,
                             onValueChange = { startQuery = it; activeField = 0 },
@@ -336,7 +331,6 @@ fun HomeSearchScreen(
                             }
                         )
 
-                        // Centered Swap Button (⇅)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -357,7 +351,6 @@ fun HomeSearchScreen(
                             }
                         }
 
-                        // TO Input
                         OutlinedTextField(
                             value = endQuery,
                             onValueChange = { endQuery = it; activeField = 1 },
@@ -378,7 +371,6 @@ fun HomeSearchScreen(
 
                         Spacer(Modifier.height(2.dp))
 
-                        // Search CTA Button (Scrolls smoothly to results & hides keyboard)
                         Button(
                             onClick = {
                                 focusManager.clearFocus()
@@ -528,7 +520,7 @@ fun HomeSearchScreen(
             }
         }
 
-        // ---------- SEARCH RESULTS RIGHT ON HOME SCREEN ----------
+        // ---------- SEARCH RESULTS ----------
         items(matches, key = { it.bus.id }) { item ->
             val bus = item.bus
             val isNext = bus.id == nextMatchId
@@ -537,10 +529,15 @@ fun HomeSearchScreen(
             val routeTitle = if (routeNoBadge != null && routeParts.size > 1) routeParts[1] else item.route.name
 
             val diffMin = bus.minutes - now
+            val durationStr = when {
+                diffMin <= 0 -> "Departing now"
+                diffMin >= 60 -> "In ${diffMin / 60}h ${diffMin % 60}m"
+                else -> "In ${diffMin}m"
+            }
             val statusLabel = when {
-                isNext && diffMin >= 0 -> "Next bus • in ${diffMin}m"
+                isNext && diffMin > 0 -> "Next bus • in ${diffMin / 60}h ${diffMin % 60}m".replace(" 0h", "")
                 isNext -> "Next bus • departing now"
-                diffMin > 0 -> "In ${diffMin / 60}h ${diffMin % 60}m".replace("0h ", "")
+                diffMin > 0 -> durationStr
                 else -> "Earlier / Tomorrow"
             }
 
@@ -555,60 +552,101 @@ fun HomeSearchScreen(
                     contentColor = if (isNext) nextFg else MaterialTheme.colorScheme.onSurface
                 )
             ) {
-                Row(
+                Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (routeNoBadge != null) {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Text(
-                                        text = routeNoBadge,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                    )
+                    // Top Row: Route Badge + Departure Time + "Route" button
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (routeNoBadge != null) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text(
+                                            text = routeNoBadge,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
                                 }
-                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = fmt(bus.minutes),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
+
                             Text(
-                                text = fmt(bus.minutes),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold
+                                text = routeTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+
+                            Text(
+                                text = "${bus.type} • Departs ${bus.startName}",
+                                style = MaterialTheme.typography.bodySmall
                             )
                         }
 
-                        Text(
-                            text = routeTitle,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-
-                        Text(
-                            text = "${bus.type} • Departs ${bus.startName} • $statusLabel",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-
-                        bus.via?.let { v ->
-                            val (bg, fg) = viaColors(v)
-                            Spacer(Modifier.height(2.dp))
-                            Surface(color = bg, contentColor = fg, shape = MaterialTheme.shapes.small) {
-                                Text(
-                                    text = "via $v",
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            }
+                        TextButton(onClick = { onOpenRoute(item.route) }) {
+                            Text("Route", fontWeight = FontWeight.Bold)
                         }
                     }
 
-                    TextButton(onClick = { onOpenRoute(item.route) }) {
-                        Text("Route", fontWeight = FontWeight.Bold)
+                    // Bottom Parallel Row: Remaining Time (Left) + Via Badge (Right)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Surface(
+                            color = if (isNext) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            },
+                            contentColor = if (isNext) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            },
+                            shape = MaterialTheme.shapes.small
+                        ) {
+                            Text(
+                                text = statusLabel,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+
+                        bus.via?.let { v ->
+                            val (bg, fg) = viaColors(v)
+                            Surface(
+                                color = bg,
+                                contentColor = fg,
+                                shape = MaterialTheme.shapes.small
+                            ) {
+                                Text(
+                                    text = "via $v",
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
                     }
                 }
             }
