@@ -1,23 +1,29 @@
 package com.example.bustimetable
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 
-// ---------- HELPERS ----------
 val BUS_TYPES = listOf("Private", "CTB", "Luxury", "Highway")
 val ROUTE_17_VIA = listOf("Piliyandala", "Nugegoda")
-// "Next bus" card: background colour, text colour
-fun nextBusColors(): Pair<Color, Color> = Color(0xFFB9F6CA) to Color(0xFF0B3D1E)
 
-// true only for route "17", not 170 or 177
+@Composable
+fun nextBusColors(): Pair<Color, Color> =
+    MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+
 fun viaOptions(route: BusRoute): List<String> =
     if (Regex("^17(\\D|$)").containsMatchIn(route.name.trim())) ROUTE_17_VIA else emptyList()
 
-// background colour, text colour
 fun viaColors(via: String): Pair<Color, Color> = when (via) {
     "Piliyandala" -> Color(0xFFE1BEE7) to Color(0xFF4A148C)
     "Nugegoda" -> Color(0xFFFFE0B2) to Color(0xFFE65100)
@@ -37,10 +43,31 @@ fun deltaText(diff: Int): String = when {
     else -> "${-diff} min early"
 }
 
+val AppShapes = Shapes(
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp)
+)
+
 @Composable
-fun BusTheme(content: @Composable () -> Unit) {
+fun BusTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = true,
+    content: @Composable () -> Unit
+) {
+    val context = LocalContext.current
+    val colorScheme = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        darkTheme -> darkColorScheme()
+        else -> lightColorScheme()
+    }
+
     MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(),
+        colorScheme = colorScheme,
+        shapes = AppShapes,
         content = content
     )
 }

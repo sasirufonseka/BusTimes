@@ -8,10 +8,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DirectionsBus
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.List
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -24,9 +32,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.room.Room
 
-// ---------- ACTIVITY + NAVIGATION ----------
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,22 +50,32 @@ class MainActivity : ComponentActivity() {
 fun App(dao: BusDao) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var openRoute by remember { mutableStateOf<BusRoute?>(null) }
+    var detailBus by remember { mutableStateOf<Bus?>(null) }
 
-    val tabs = listOf(
-        "Timetable" to Icons.Default.DirectionsBus,
-        "Arrivals" to Icons.Default.Schedule,
-        "Profile" to Icons.Default.Person
+    val navItems = listOf(
+        Triple("Home", Icons.Filled.Home, Icons.Outlined.Home),
+        Triple("Routes", Icons.Filled.List, Icons.Outlined.List),
+        Triple("Arrivals", Icons.Filled.DateRange, Icons.Outlined.DateRange),
+        Triple("Profile", Icons.Filled.Person, Icons.Outlined.Person)
     )
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
-                tabs.forEachIndexed { i, (label, icon) ->
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                tonalElevation = 3.dp
+            ) {
+                navItems.forEachIndexed { i, (label, filled, outlined) ->
+                    val selected = tab == i
                     NavigationBarItem(
-                        selected = tab == i,
-                        onClick = { tab = i },
-                        icon = { Icon(icon, label) },
-                        label = { Text(label) }
+                        selected = selected,
+                        onClick = {
+                            tab = i
+                            openRoute = null
+                        },
+                        icon = { Icon(if (selected) filled else outlined, contentDescription = label) },
+                        label = { Text(label) },
+                        alwaysShowLabel = true
                     )
                 }
             }
@@ -67,12 +85,32 @@ fun App(dao: BusDao) {
             when (tab) {
                 0 -> {
                     val r = openRoute
-                    if (r == null) RouteListScreen(dao) { openRoute = it }
-                    else BusListScreen(dao, r) { openRoute = null }
+                    if (r != null) {
+                        BusListScreen(dao, r) { openRoute = null }
+                    } else {
+                        HomeSearchScreen(
+                            dao = dao,
+                            onSelectBus = { detailBus = it },
+                            onOpenRoute = { openRoute = it },
+                            onManageRoutes = { tab = 1 }
+                        )
+                    }
                 }
-                1 -> ArrivalsScreen(dao)
+                1 -> {
+                    val r = openRoute
+                    if (r != null) {
+                        BusListScreen(dao, r) { openRoute = null }
+                    } else {
+                        RouteListScreen(dao) { openRoute = it }
+                    }
+                }
+                2 -> ArrivalsScreen(dao)
                 else -> ProfileScreen(dao)
             }
         }
+    }
+
+    detailBus?.let { bus ->
+        BusDetailDialog(dao, bus) { detailBus = null }
     }
 }

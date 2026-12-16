@@ -14,6 +14,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
+import androidx.room.Update
 
 // ---------- DATABASE ----------
 @Entity
@@ -71,6 +72,9 @@ interface BusDao {
     @Insert suspend fun addBus(b: Bus): Long
     @Delete suspend fun deleteBus(b: Bus)
     @Delete suspend fun deleteRoute(r: BusRoute)
+
+    @Update suspend fun updateRoute(r: BusRoute)
+    @Update suspend fun updateBus(b: Bus)
 
     @Query("SELECT * FROM Destination ORDER BY name")
     fun destinations(): Flow<List<Destination>>
