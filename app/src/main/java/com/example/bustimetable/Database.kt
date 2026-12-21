@@ -11,10 +11,10 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
+import androidx.room.Update
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
-import androidx.room.Update
 
 // ---------- DATABASE ----------
 @Entity
@@ -38,10 +38,12 @@ data class Destination(@PrimaryKey val name: String)
 data class Bus(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val routeId: Long,
-    val type: String,        // Private / CTB / Luxury / Highway
-    val startName: String,   // starting destination
-    val minutes: Int,        // minutes since midnight
-    val via: String? = null  // for route 17
+    val type: String,          // Private / CTB / Luxury / Highway
+    val startName: String,     // starting destination
+    val minutes: Int,          // minutes since midnight
+    val via: String? = null,   // for route 17
+    val endName: String = "",  // destination/end stop (hidden on front cards)
+    val fare: Int? = null      // optional bus fare (LKR)
 )
 
 @Entity(
@@ -115,7 +117,7 @@ interface BusDao {
 
 @Database(
     entities = [BusRoute::class, Bus::class, Destination::class, Arrival::class],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDb : RoomDatabase() {
@@ -142,5 +144,12 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
                     "FOREIGN KEY(`busId`) REFERENCES `Bus`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_Arrival_busId` ON `Arrival` (`busId`)")
+    }
+}
+
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `Bus` ADD COLUMN `endName` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `Bus` ADD COLUMN `fare` INTEGER")
     }
 }

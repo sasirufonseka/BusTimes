@@ -108,6 +108,16 @@ fun HomeSearchScreen(
     }
 
     val routeById = remember(routes) { routes.associateBy { it.id } }
+    val registeredStops = remember(allBuses, destinations) {
+        buildSet {
+            destinations.forEach { if (it.name.isNotBlank()) add(it.name.trim()) }
+            allBuses.forEach { bus ->
+                val cleanStart = bus.startName.replace(Regex("\\s*\\(→\\s*[^)]+\\)$"), "").trim()
+                if (cleanStart.isNotBlank()) add(cleanStart)
+                if (bus.endName.isNotBlank()) add(bus.endName.trim())
+            }
+        }.sortedBy { it.lowercase() }
+    }
     val selectedRoute = routes.firstOrNull { it.id == selectedRouteId }
 
     val matches = remember(startQuery, endQuery, selectedRouteId, onlyUpcoming, now, allBuses, routeById) {
@@ -135,18 +145,23 @@ fun HomeSearchScreen(
                 else -> ""
             }
 
+            val cleanBusStart = busStartLower.replace(Regex("\\s*\\(→\\s*[^)]+\\)$"), "").trim()
+            val busEndLower = bus.endName.trim().lowercase()
+
             val startMatches = s.isEmpty() ||
+                    cleanBusStart.contains(s) ||
                     busStartLower.contains(s) ||
                     viaLower.contains(s) ||
-                    (routeNameLower.contains(s) && (busHeadingTo.isEmpty() || !busHeadingTo.contains(s)))
+                    (busEndLower.isEmpty() && routeNameLower.contains(s) && (busHeadingTo.isEmpty() || !busHeadingTo.contains(s)))
 
             val endMatches = e.isEmpty() ||
-                    viaLower.contains(e) ||
-                    routeNameLower.startsWith(e) ||
-                    if (busHeadingTo.isNotEmpty()) {
-                        busHeadingTo.contains(e)
+                    if (busEndLower.isNotEmpty()) {
+                        busEndLower.contains(e)
                     } else {
-                        routeNameLower.contains(e)
+                        viaLower.contains(e) ||
+                                routeNameLower.startsWith(e) ||
+                                if (busHeadingTo.isNotEmpty()) busHeadingTo.contains(e)
+                                else routeNameLower.contains(e)
                     }
 
             val upcoming = bus.minutes + 10 >= now
@@ -313,24 +328,59 @@ fun HomeSearchScreen(
 
                         HorizontalDivider()
 
-                        OutlinedTextField(
-                            value = startQuery,
-                            onValueChange = { startQuery = it; activeField = 0 },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            label = { Text("FROM (Start stop)") },
-                            placeholder = { Text("e.g. Panadura or Moratuwa") },
-                            leadingIcon = { Icon(Icons.Default.Place, contentDescription = null) },
-                            trailingIcon = {
-                                if (startQuery.isNotEmpty()) {
-                                    IconButton(onClick = { startQuery = "" }) {
-                                        Icon(Icons.Default.Clear, contentDescription = "Clear start")
+                        var startMenuOpen by remember { mutableStateOf(false) }
+                        var endMenuOpen by remember { mutableStateOf(false) }
+
+                        val startSuggestions = remember(startQuery, registeredStops) {
+                            val q = startQuery.trim().lowercase()
+                            registeredStops.filter { q.isEmpty() || it.lowercase().contains(q) }.take(6)
+                        }
+                        val endSuggestions = remember(endQuery, registeredStops) {
+                            val q = endQuery.trim().lowercase()
+                            registeredStops.filter { q.isEmpty() || it.lowercase().contains(q) }.take(6)
+                        }
+
+                        // 1. FROM field + autocomplete dropdown
+                        ExposedDropdownMenuBox(
+                            expanded = startMenuOpen && startSuggestions.isNotEmpty(),
+                            onExpandedChange = { startMenuOpen = it }
+                        ) {
+                            OutlinedTextField(
+                                value = startQuery,
+                                onValueChange = { startQuery = it; activeField = 0; startMenuOpen = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                label = { Text("FROM (Start stop)") },
+                                placeholder = { Text("e.g. Moratuwa") },
+                                leadingIcon = { Icon(Icons.Default.Place, contentDescription = null) },
+                                trailingIcon = {
+                                    if (startQuery.isNotEmpty()) {
+                                        IconButton(onClick = { startQuery = ""; startMenuOpen = false }) {
+                                            Icon(Icons.Default.Clear, contentDescription = "Clear start")
+                                        }
                                     }
                                 }
+                            )
+                            ExposedDropdownMenu(
+                                expanded = startMenuOpen && startSuggestions.isNotEmpty(),
+                                onDismissRequest = { startMenuOpen = false }
+                            ) {
+                                startSuggestions.forEach { stop ->
+                                    DropdownMenuItem(
+                                        text = { Text(stop) },
+                                        onClick = {
+                                            startQuery = stop
+                                            startMenuOpen = false
+                                        }
+                                    )
+                                }
                             }
-                        )
+                        }
 
+                        // Swap button
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -341,33 +391,53 @@ fun HomeSearchScreen(
                                     val temp = startQuery
                                     startQuery = endQuery
                                     endQuery = temp
+                                    startMenuOpen = false
+                                    endMenuOpen = false
                                 }
                             ) {
-                                Text(
-                                    text = "⇅",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Text("⇅", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             }
                         }
 
-                        OutlinedTextField(
-                            value = endQuery,
-                            onValueChange = { endQuery = it; activeField = 1 },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            label = { Text("TO (Destination)") },
-                            placeholder = { Text("e.g. Colombo") },
-                            leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null) },
-                            trailingIcon = {
-                                if (endQuery.isNotEmpty()) {
-                                    IconButton(onClick = { endQuery = "" }) {
-                                        Icon(Icons.Default.Clear, contentDescription = "Clear end")
+                        // 2. TO field + autocomplete dropdown
+                        ExposedDropdownMenuBox(
+                            expanded = endMenuOpen && endSuggestions.isNotEmpty(),
+                            onExpandedChange = { endMenuOpen = it }
+                        ) {
+                            OutlinedTextField(
+                                value = endQuery,
+                                onValueChange = { endQuery = it; activeField = 1; endMenuOpen = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                label = { Text("TO (Destination)") },
+                                placeholder = { Text("e.g. SLIIT") },
+                                leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null) },
+                                trailingIcon = {
+                                    if (endQuery.isNotEmpty()) {
+                                        IconButton(onClick = { endQuery = ""; endMenuOpen = false }) {
+                                            Icon(Icons.Default.Clear, contentDescription = "Clear end")
+                                        }
                                     }
                                 }
+                            )
+                            ExposedDropdownMenu(
+                                expanded = endMenuOpen && endSuggestions.isNotEmpty(),
+                                onDismissRequest = { endMenuOpen = false }
+                            ) {
+                                endSuggestions.forEach { stop ->
+                                    DropdownMenuItem(
+                                        text = { Text(stop) },
+                                        onClick = {
+                                            endQuery = stop
+                                            endMenuOpen = false
+                                        }
+                                    )
+                                }
                             }
-                        )
+                        }
 
                         Spacer(Modifier.height(2.dp))
 
@@ -527,11 +597,12 @@ fun HomeSearchScreen(
             val routeParts = item.route.name.trim().split(" ", limit = 2)
             val routeNoBadge = routeParts.firstOrNull()?.takeIf { it.any(Char::isDigit) }
             val routeTitle = if (routeNoBadge != null && routeParts.size > 1) routeParts[1] else item.route.name
+            val (badgeBg, badgeFg) = routeBadgeColors(item.route.name)
 
             val diffMin = bus.minutes - now
             val durationStr = when {
                 diffMin <= 0 -> "Departing now"
-                diffMin >= 60 -> "In ${diffMin / 60}h ${diffMin % 60}m"
+                diffMin >= 60 -> "In ${diffMin / 60}h ${diffMin % 60}m".replace("0h ", "")
                 else -> "In ${diffMin}m"
             }
             val statusLabel = when {
@@ -556,7 +627,6 @@ fun HomeSearchScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Top Row: Route Badge + Departure Time + "Route" button
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -568,8 +638,8 @@ fun HomeSearchScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (routeNoBadge != null) {
                                     Surface(
-                                        color = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                        color = badgeBg,
+                                        contentColor = badgeFg,
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
                                         Text(
@@ -605,7 +675,6 @@ fun HomeSearchScreen(
                         }
                     }
 
-                    // Bottom Parallel Row: Remaining Time (Left) + Via Badge (Right)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,

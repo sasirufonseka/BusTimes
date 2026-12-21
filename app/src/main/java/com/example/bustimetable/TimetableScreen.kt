@@ -517,9 +517,19 @@ fun BusListScreen(dao: BusDao, route: BusRoute, onBack: () -> Unit) {
             route = route,
             initialBus = null,
             onDismiss = { showAdd = false },
-            onSave = { type, start, min, via ->
+            onSave = { type, start, end, fare, min, via ->
                 scope.launch {
-                    dao.addBus(Bus(routeId = route.id, type = type, startName = start, minutes = min, via = via))
+                    dao.addBus(
+                        Bus(
+                            routeId = route.id,
+                            type = type,
+                            startName = start,
+                            endName = end,
+                            fare = fare,
+                            minutes = min,
+                            via = via
+                        )
+                    )
                 }
                 showAdd = false
             }
@@ -533,9 +543,18 @@ fun BusListScreen(dao: BusDao, route: BusRoute, onBack: () -> Unit) {
             route = route,
             initialBus = busToEdit,
             onDismiss = { editingBus = null },
-            onSave = { type, start, min, via ->
+            onSave = { type, start, end, fare, min, via ->
                 scope.launch {
-                    dao.updateBus(busToEdit.copy(type = type, startName = start, minutes = min, via = via))
+                    dao.updateBus(
+                        busToEdit.copy(
+                            type = type,
+                            startName = start,
+                            endName = end,
+                            fare = fare,
+                            minutes = min,
+                            via = via
+                        )
+                    )
                 }
                 editingBus = null
             }
@@ -554,7 +573,7 @@ fun BusEditorDialog(
     route: BusRoute,
     initialBus: Bus?,
     onDismiss: () -> Unit,
-    onSave: (String, String, Int, String?) -> Unit
+    onSave: (String, String, String, Int?, Int, String?) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val destinations by dao.destinations().collectAsState(initial = emptyList())
@@ -589,6 +608,8 @@ fun BusEditorDialog(
     var start by remember { mutableStateOf(initialCleanStart) }
     var minutes by remember { mutableStateOf<Int?>(initialBus?.minutes) }
     var via by remember { mutableStateOf<String?>(initialBus?.via) }
+    var end by remember { mutableStateOf(initialBus?.endName.orEmpty()) }
+    var fareText by remember { mutableStateOf(initialBus?.fare?.toString().orEmpty()) }
     var showTimePicker by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -700,7 +721,26 @@ fun BusEditorDialog(
                 OutlinedTextField(
                     value = start,
                     onValueChange = { start = it },
-                    label = { Text("Boarding / Starting stop (e.g. SLIIT)") },
+                    label = { Text("Boarding / Starting stop (e.g. Moratuwa)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = end,
+                    onValueChange = { end = it },
+                    label = { Text("End / Alighting stop (e.g. SLIIT)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = fareText,
+                    onValueChange = { input -> fareText = input.filter { it.isDigit() }.take(5) },
+                    label = { Text("Bus fare in LKR (optional)") },
+                    placeholder = { Text("e.g. 120") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -720,7 +760,15 @@ fun BusEditorDialog(
                 enabled = start.isNotBlank() && minutes != null,
                 onClick = {
                     val cleanStop = start.trim().take(40)
-                    scope.launch { dao.addDestination(Destination(cleanStop)) }
+                    val cleanEnd = end.trim().take(40)
+                    val parsedFare = fareText.trim().toIntOrNull()
+
+                    scope.launch {
+                        dao.addDestination(Destination(cleanStop))
+                        if (cleanEnd.isNotBlank()) {
+                            dao.addDestination(Destination(cleanEnd))
+                        }
+                    }
 
                     val savedStartName = if (
                         dirFrom != null &&
@@ -731,7 +779,7 @@ fun BusEditorDialog(
                     } else {
                         cleanStop
                     }
-                    onSave(type, savedStartName, minutes!!, via)
+                    onSave(type, savedStartName, cleanEnd, parsedFare, minutes!!, via)
                 }
             ) { Text("Save") }
         },
@@ -767,6 +815,10 @@ fun BusDetailDialog(dao: BusDao, bus: Bus, onDismiss: () -> Unit) {
         }
     }
 
+    val cleanStart = bus.startName.replace(Regex("\\s*\\(→\\s*[^)]+\\)$"), "").trim()
+    val tripLine = if (bus.endName.isNotBlank()) "$cleanStart → ${bus.endName}" else "from ${bus.startName}"
+    val fareLine = bus.fare?.let { " • Rs. $it" }.orEmpty()
+
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
@@ -776,7 +828,11 @@ fun BusDetailDialog(dao: BusDao, bus: Bus, onDismiss: () -> Unit) {
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("${bus.type} • from ${bus.startName}" + (bus.via?.let { " • via $it" } ?: ""))
+                Text(
+                    text = "${bus.type} • $tripLine$fareLine" + (bus.via?.let { " • via $it" } ?: ""),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium
+                )
 
                 if (arrivals.isEmpty()) {
                     Text(
