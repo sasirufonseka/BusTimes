@@ -78,6 +78,14 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.saveable.rememberSaveable
+
 
 // ---------- SCREEN 1: ROUTES (MATCHING HOME HERO + COLORED ROUTE BADGES) ----------
 @OptIn(ExperimentalFoundationApi::class)
@@ -398,7 +406,7 @@ fun RouteEditorDialog(
     )
 }
 
-// ---------- SCREEN 2: BUSES ON A ROUTE (M3 + EDIT BUS) ----------
+// ---------- SCREEN 2: BUSES ON A ROUTE (M3 + TYPE PILLS + TYPE FILTER) ----------
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BusListScreen(dao: BusDao, route: BusRoute, onBack: () -> Unit) {
@@ -408,6 +416,14 @@ fun BusListScreen(dao: BusDao, route: BusRoute, onBack: () -> Unit) {
     var editingBus by remember { mutableStateOf<Bus?>(null) }
     var detailBus by remember { mutableStateOf<Bus?>(null) }
 
+    var selectedType by rememberSaveable { mutableStateOf<String?>(null) }
+    var filterMenuOpen by remember { mutableStateOf(false) }
+
+    val filteredBuses = remember(buses, selectedType) {
+        if (selectedType == null) buses
+        else buses.filter { it.type.equals(selectedType, ignoreCase = true) }
+    }
+
     var now by remember { mutableIntStateOf(LocalTime.now().let { it.hour * 60 + it.minute }) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -416,16 +432,78 @@ fun BusListScreen(dao: BusDao, route: BusRoute, onBack: () -> Unit) {
             delay(30.seconds)
         }
     }
-    val nextId = buses.firstOrNull { it.minutes >= now }?.id
+    val nextId = filteredBuses.firstOrNull { it.minutes >= now }?.id
     val (nextBg, nextFg) = nextBusColors()
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(route.name, fontWeight = FontWeight.Bold) },
+                title = {
+                    Column {
+                        Text(
+                            text = route.name,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (selectedType != null) {
+                            Text(
+                                text = "Filtered: $selectedType",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    Box {
+                        IconButton(onClick = { filterMenuOpen = true }) {
+                            Icon(
+                                imageVector = Icons.Default.FilterList,
+                                contentDescription = "Filter by bus type",
+                                tint = if (selectedType != null) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = filterMenuOpen,
+                            onDismissRequest = { filterMenuOpen = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("All types") },
+                                trailingIcon = {
+                                    if (selectedType == null) {
+                                        Icon(Icons.Default.Check, contentDescription = null)
+                                    }
+                                },
+                                onClick = {
+                                    selectedType = null
+                                    filterMenuOpen = false
+                                }
+                            )
+                            BUS_TYPES.forEach { t ->
+                                DropdownMenuItem(
+                                    text = { Text(t) },
+                                    trailingIcon = {
+                                        if (selectedType.equals(t, ignoreCase = true)) {
+                                            Icon(Icons.Default.Check, contentDescription = null)
+                                        }
+                                    },
+                                    onClick = {
+                                        selectedType = t
+                                        filterMenuOpen = false
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             )
@@ -443,31 +521,62 @@ fun BusListScreen(dao: BusDao, route: BusRoute, onBack: () -> Unit) {
             contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(buses, key = { it.id }) { b ->
+            if (filteredBuses.isEmpty() && selectedType != null) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "No $selectedType buses on this route.",
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { selectedType = null }) {
+                                Text("Show all")
+                            }
+                        }
+                    }
+                }
+            }
+
+            items(filteredBuses, key = { it.id }) { b ->
                 val isNext = b.id == nextId
+                val (typeBg, typeFg) = busTypeColors(b.type)
+
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { detailBus = b },
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = if (isNext) nextBg else MaterialTheme.colorScheme.surfaceContainer,
                         contentColor = if (isNext) nextFg else MaterialTheme.colorScheme.onSurface
                     )
                 ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 Text(
                                     text = fmt(b.minutes),
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold
                                 )
                                 if (isNext) {
-                                    Spacer(Modifier.width(8.dp))
                                     Surface(
                                         color = MaterialTheme.colorScheme.primary,
                                         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -476,33 +585,78 @@ fun BusListScreen(dao: BusDao, route: BusRoute, onBack: () -> Unit) {
                                         Text(
                                             text = "Next bus",
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                            style = MaterialTheme.typography.labelSmall
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold
                                         )
                                     }
                                 }
                             }
-                            Text(
-                                text = "${b.type} • from ${b.startName}",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
+
+                            IconButton(
+                                onClick = { editingBus = b },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Edit,
+                                    contentDescription = "Edit time",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(4.dp))
+                            IconButton(
+                                onClick = { scope.launch { dao.deleteBus(b) } },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = "Delete",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "from ${b.startName}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        Spacer(Modifier.height(2.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Surface(
+                                color = typeBg,
+                                contentColor = typeFg,
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = b.type,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
 
                             b.via?.let { v ->
                                 val (bg, fg) = viaColors(v)
-                                Spacer(Modifier.height(6.dp))
-                                Surface(color = bg, contentColor = fg, shape = MaterialTheme.shapes.small) {
+                                Surface(
+                                    color = bg,
+                                    contentColor = fg,
+                                    shape = MaterialTheme.shapes.small
+                                ) {
                                     Text(
                                         text = "via $v",
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                        style = MaterialTheme.typography.labelMedium
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Medium
                                     )
                                 }
                             }
-                        }
-                        IconButton(onClick = { editingBus = b }) {
-                            Icon(Icons.Default.Edit, contentDescription = "Edit time")
-                        }
-                        IconButton(onClick = { scope.launch { dao.deleteBus(b) } }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete")
                         }
                     }
                 }
@@ -800,7 +954,7 @@ fun BusEditorDialog(
     }
 }
 
-// ---------- POPUP: ARRIVAL DETAILS FOR ONE BUS (M3) ----------
+// ---------- POPUP: ARRIVAL DETAILS FOR ONE BUS (M3 + COLORED PILL BADGES) ----------
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BusDetailDialog(dao: BusDao, bus: Bus, onDismiss: () -> Unit) {
@@ -816,23 +970,92 @@ fun BusDetailDialog(dao: BusDao, bus: Bus, onDismiss: () -> Unit) {
     }
 
     val cleanStart = bus.startName.replace(Regex("\\s*\\(→\\s*[^)]+\\)$"), "").trim()
-    val tripLine = if (bus.endName.isNotBlank()) "$cleanStart → ${bus.endName}" else "from ${bus.startName}"
-    val fareLine = bus.fare?.let { " • Rs. $it" }.orEmpty()
+    val tripLine = if (bus.endName.isNotBlank()) "$cleanStart → ${bus.endName}" else "From ${bus.startName}"
+    val (typeBg, typeFg) = busTypeColors(bus.type)
 
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
-        title = { Text("Scheduled ${fmt(bus.minutes)}", fontWeight = FontWeight.Bold) },
+        title = {
+            Text(
+                text = "Scheduled ${fmt(bus.minutes)}",
+                fontWeight = FontWeight.Bold
+            )
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "${bus.type} • $tripLine$fareLine" + (bus.via?.let { " • via $it" } ?: ""),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
-                )
+                // Highlighted Route Box
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = tripLine,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
+
+                // Colored Rounded Badges: Bus Type, Bus Fare, Via
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Bus Type Pill
+                    Surface(
+                        color = typeBg,
+                        contentColor = typeFg,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            text = bus.type,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
+
+                    // Bus Fare Pill (only shown when fare is saved)
+                    bus.fare?.let { fare ->
+                        Surface(
+                            color = Color(0xFFC8E6C9),
+                            contentColor = Color(0xFF1B5E20),
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                text = "Rs. $fare",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+
+                    // Via Pill (optional)
+                    bus.via?.let { v ->
+                        val (viaBg, viaFg) = viaColors(v)
+                        Surface(
+                            color = viaBg,
+                            contentColor = viaFg,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                text = "via $v",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider()
 
                 if (arrivals.isEmpty()) {
                     Text(

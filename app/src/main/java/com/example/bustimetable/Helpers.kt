@@ -15,7 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 
-val BUS_TYPES = listOf("Private", "CTB", "Luxury", "Highway")
+val BUS_TYPES = listOf("Private", "CTB", "Luxury", "Highway" ,"Metro")
 val ROUTE_17_VIA = listOf("Piliyandala", "Nugegoda")
 
 @Composable
@@ -29,6 +29,14 @@ fun viaColors(via: String): Pair<Color, Color> = when (via) {
     "Piliyandala" -> Color(0xFFE1BEE7) to Color(0xFF4A148C)
     "Nugegoda" -> Color(0xFFFFE0B2) to Color(0xFFE65100)
     else -> Color(0xFFE0E0E0) to Color(0xFF212121)
+}
+
+fun busTypeColors(type: String): Pair<Color, Color> = when (type.trim().lowercase()) {
+    "ctb" -> Color(0xFFFFCDD2) to Color(0xFF8E0000)      // Red badge
+    "metro" -> Color(0xFFE1BEE7) to Color(0xFF4A148C)    // Purple badge
+    "luxury" -> Color(0xFFFFE0B2) to Color(0xFF8A4B00)   // Amber badge
+    "highway" -> Color(0xFFBBDEFB) to Color(0xFF0D47A1)  // Blue badge
+    else -> Color(0xFFE0E0E0) to Color(0xFF212121)       // Private / default slate
 }
 
 fun routeBadgeColors(routeName: String): Pair<Color, Color> {

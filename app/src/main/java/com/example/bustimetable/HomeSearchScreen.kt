@@ -60,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -68,10 +69,32 @@ import kotlinx.coroutines.launch
 import java.time.LocalTime
 import kotlin.time.Duration.Companion.seconds
 
+private val ARROW_DEST_REGEX = Regex("\\(→\\s*([^)]+)\\)")
+private val CLEAN_START_REGEX = Regex("\\s*\\(→\\s*[^)]+\\)$")
+private val ROUTE_NO_REGEX = Regex("^\\d+[a-z]?\\s+")
+
+private data class IndexedBus(
+    val bus: Bus,
+    val route: BusRoute,
+    val routeNameLower: String,
+    val busStartLower: String,
+    val cleanBusStart: String,
+    val busEndLower: String,
+    val viaLower: String,
+    val busHeadingTo: String,
+    val routeNoBadge: String?,
+    val routeTitle: String,
+    val badgeColors: Pair<Color, Color>
+)
+
 data class SearchBusMatch(
     val bus: Bus,
     val route: BusRoute,
-    val isUpcoming: Boolean
+    val isUpcoming: Boolean,
+    val routeNoBadge: String?,
+    val routeTitle: String,
+    val badgeBg: Color,
+    val badgeFg: Color
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -98,6 +121,9 @@ fun HomeSearchScreen(
     var activeField by rememberSaveable { mutableIntStateOf(0) } // 0 = FROM, 1 = TO
     var onlyUpcoming by rememberSaveable { mutableStateOf(false) }
 
+    var startMenuOpen by remember { mutableStateOf(false) }
+    var endMenuOpen by remember { mutableStateOf(false) }
+
     var now by remember { mutableIntStateOf(LocalTime.now().let { it.hour * 60 + it.minute }) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -107,37 +133,20 @@ fun HomeSearchScreen(
         }
     }
 
-    val routeById = remember(routes) { routes.associateBy { it.id } }
-    val registeredStops = remember(allBuses, destinations) {
-        buildSet {
-            destinations.forEach { if (it.name.isNotBlank()) add(it.name.trim()) }
-            allBuses.forEach { bus ->
-                val cleanStart = bus.startName.replace(Regex("\\s*\\(→\\s*[^)]+\\)$"), "").trim()
-                if (cleanStart.isNotBlank()) add(cleanStart)
-                if (bus.endName.isNotBlank()) add(bus.endName.trim())
-            }
-        }.sortedBy { it.lowercase() }
-    }
-    val selectedRoute = routes.firstOrNull { it.id == selectedRouteId }
-
-    val matches = remember(startQuery, endQuery, selectedRouteId, onlyUpcoming, now, allBuses, routeById) {
-        val s = startQuery.trim().lowercase()
-        val e = endQuery.trim().lowercase()
-
+    val indexedBuses = remember(routes, allBuses) {
+        val routeById = routes.associateBy { it.id }
         allBuses.mapNotNull { bus ->
-            if (selectedRouteId != null && bus.routeId != selectedRouteId) return@mapNotNull null
             val route = routeById[bus.routeId] ?: return@mapNotNull null
-
             val routeNameLower = route.name.lowercase()
             val busStartLower = bus.startName.lowercase()
             val viaLower = bus.via?.lowercase().orEmpty()
 
-            val cleanRoute = routeNameLower.replaceFirst(Regex("^\\d+[a-z]?\\s+"), "")
+            val cleanRoute = routeNameLower.replaceFirst(ROUTE_NO_REGEX, "")
             val routeParts = cleanRoute.split("-", "→").map { it.trim() }.filter { it.isNotEmpty() }
             val routeLeft = routeParts.getOrNull(0).orEmpty()
             val routeRight = routeParts.getOrNull(1).orEmpty()
 
-            val explicitArrowDest = Regex("\\(→\\s*([^)]+)\\)").find(busStartLower)?.groupValues?.get(1)?.trim()
+            val explicitArrowDest = ARROW_DEST_REGEX.find(busStartLower)?.groupValues?.get(1)?.trim()
             val busHeadingTo = when {
                 !explicitArrowDest.isNullOrEmpty() -> explicitArrowDest
                 routeLeft.isNotEmpty() && busStartLower.startsWith(routeLeft) -> routeRight
@@ -145,30 +154,97 @@ fun HomeSearchScreen(
                 else -> ""
             }
 
-            val cleanBusStart = busStartLower.replace(Regex("\\s*\\(→\\s*[^)]+\\)$"), "").trim()
+            val cleanBusStart = busStartLower.replace(CLEAN_START_REGEX, "").trim()
             val busEndLower = bus.endName.trim().lowercase()
 
+            val nameParts = route.name.trim().split(" ", limit = 2)
+            val routeNoBadge = nameParts.firstOrNull()?.takeIf { it.any(Char::isDigit) }
+            val routeTitle = if (routeNoBadge != null && nameParts.size > 1) nameParts[1] else route.name
+
+            IndexedBus(
+                bus = bus,
+                route = route,
+                routeNameLower = routeNameLower,
+                busStartLower = busStartLower,
+                cleanBusStart = cleanBusStart,
+                busEndLower = busEndLower,
+                viaLower = viaLower,
+                busHeadingTo = busHeadingTo,
+                routeNoBadge = routeNoBadge,
+                routeTitle = routeTitle,
+                badgeColors = routeBadgeColors(route.name)
+            )
+        }
+    }
+
+    val registeredStops = remember(indexedBuses, destinations) {
+        buildSet {
+            destinations.forEach { if (it.name.isNotBlank()) add(it.name.trim()) }
+            indexedBuses.forEach { item ->
+                val cleanStart = item.bus.startName.replace(CLEAN_START_REGEX, "").trim()
+                if (cleanStart.isNotBlank()) add(cleanStart)
+                if (item.bus.endName.isNotBlank()) add(item.bus.endName.trim())
+            }
+        }.sortedBy { it.lowercase() }
+    }
+
+    val selectedRoute = remember(routes, selectedRouteId) {
+        routes.firstOrNull { it.id == selectedRouteId }
+    }
+
+    val startSuggestions = remember(startQuery, startMenuOpen, registeredStops) {
+        if (!startMenuOpen) emptyList()
+        else {
+            val q = startQuery.trim().lowercase()
+            registeredStops.filter { q.isEmpty() || it.lowercase().contains(q) }.take(6)
+        }
+    }
+    val endSuggestions = remember(endQuery, endMenuOpen, registeredStops) {
+        if (!endMenuOpen) emptyList()
+        else {
+            val q = endQuery.trim().lowercase()
+            registeredStops.filter { q.isEmpty() || it.lowercase().contains(q) }.take(6)
+        }
+    }
+
+    val matches = remember(startQuery, endQuery, selectedRouteId, onlyUpcoming, now, indexedBuses) {
+        val s = startQuery.trim().lowercase()
+        val e = endQuery.trim().lowercase()
+
+        indexedBuses.mapNotNull { item ->
+            val bus = item.bus
+            if (selectedRouteId != null && bus.routeId != selectedRouteId) return@mapNotNull null
+
             val startMatches = s.isEmpty() ||
-                    cleanBusStart.contains(s) ||
-                    busStartLower.contains(s) ||
-                    viaLower.contains(s) ||
-                    (busEndLower.isEmpty() && routeNameLower.contains(s) && (busHeadingTo.isEmpty() || !busHeadingTo.contains(s)))
+                    item.cleanBusStart.contains(s) ||
+                    item.busStartLower.contains(s) ||
+                    item.viaLower.contains(s) ||
+                    (item.busEndLower.isEmpty() && item.routeNameLower.contains(s) &&
+                            (item.busHeadingTo.isEmpty() || !item.busHeadingTo.contains(s)))
 
             val endMatches = e.isEmpty() ||
-                    if (busEndLower.isNotEmpty()) {
-                        busEndLower.contains(e)
+                    if (item.busEndLower.isNotEmpty()) {
+                        item.busEndLower.contains(e)
                     } else {
-                        viaLower.contains(e) ||
-                                routeNameLower.startsWith(e) ||
-                                if (busHeadingTo.isNotEmpty()) busHeadingTo.contains(e)
-                                else routeNameLower.contains(e)
+                        item.viaLower.contains(e) ||
+                                item.routeNameLower.startsWith(e) ||
+                                if (item.busHeadingTo.isNotEmpty()) item.busHeadingTo.contains(e)
+                                else item.routeNameLower.contains(e)
                     }
 
             val upcoming = bus.minutes + 10 >= now
             if (onlyUpcoming && !upcoming) return@mapNotNull null
 
             if (startMatches && endMatches) {
-                SearchBusMatch(bus = bus, route = route, isUpcoming = upcoming)
+                SearchBusMatch(
+                    bus = bus,
+                    route = item.route,
+                    isUpcoming = upcoming,
+                    routeNoBadge = item.routeNoBadge,
+                    routeTitle = item.routeTitle,
+                    badgeBg = item.badgeColors.first,
+                    badgeFg = item.badgeColors.second
+                )
             } else {
                 null
             }
@@ -178,7 +254,7 @@ fun HomeSearchScreen(
         )
     }
 
-    val nextMatchId = matches.firstOrNull { it.isUpcoming }?.bus?.id
+    val nextMatchId = remember(matches) { matches.firstOrNull { it.isUpcoming }?.bus?.id }
     val (nextBg, nextFg) = nextBusColors()
 
     LazyColumn(
@@ -190,7 +266,7 @@ fun HomeSearchScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // ---------- HERO HEADER + SEARCH CARD ----------
-        item {
+        item(key = "hero_search", contentType = "hero") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -236,6 +312,7 @@ fun HomeSearchScreen(
                 ElevatedCard(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(22.dp),
+                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp),
                     colors = CardDefaults.elevatedCardColors(
                         containerColor = MaterialTheme.colorScheme.surface
                     )
@@ -304,7 +381,7 @@ fun HomeSearchScreen(
                                         text = { Text(r.name) },
                                         onClick = {
                                             selectedRouteId = r.id
-                                            val clean = r.name.replaceFirst(Regex("^\\d+[A-Za-z]?\\s+"), "")
+                                            val clean = r.name.replaceFirst(ROUTE_NO_REGEX, "")
                                             val parts = clean.split("-", "→").map { it.trim() }
                                             if (parts.size >= 2) {
                                                 startQuery = parts[0]
@@ -328,18 +405,6 @@ fun HomeSearchScreen(
 
                         HorizontalDivider()
 
-                        var startMenuOpen by remember { mutableStateOf(false) }
-                        var endMenuOpen by remember { mutableStateOf(false) }
-
-                        val startSuggestions = remember(startQuery, registeredStops) {
-                            val q = startQuery.trim().lowercase()
-                            registeredStops.filter { q.isEmpty() || it.lowercase().contains(q) }.take(6)
-                        }
-                        val endSuggestions = remember(endQuery, registeredStops) {
-                            val q = endQuery.trim().lowercase()
-                            registeredStops.filter { q.isEmpty() || it.lowercase().contains(q) }.take(6)
-                        }
-
                         // 1. FROM field + autocomplete dropdown
                         ExposedDropdownMenuBox(
                             expanded = startMenuOpen && startSuggestions.isNotEmpty(),
@@ -347,7 +412,7 @@ fun HomeSearchScreen(
                         ) {
                             OutlinedTextField(
                                 value = startQuery,
-                                onValueChange = { startQuery = it; activeField = 0; startMenuOpen = true },
+                                onValueChange = { startQuery = it; activeField = 0; startMenuOpen = it.isNotEmpty() },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
@@ -406,7 +471,7 @@ fun HomeSearchScreen(
                         ) {
                             OutlinedTextField(
                                 value = endQuery,
-                                onValueChange = { endQuery = it; activeField = 1; endMenuOpen = true },
+                                onValueChange = { endQuery = it; activeField = 1; endMenuOpen = it.isNotEmpty() },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
@@ -469,7 +534,7 @@ fun HomeSearchScreen(
         }
 
         // ---------- QUICK STOPS & FILTER BAR ----------
-        item {
+        item(key = "quick_stops", contentType = "filters") {
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -539,7 +604,7 @@ fun HomeSearchScreen(
 
         // ---------- EMPTY / NO-MATCH CARDS ----------
         if (allBuses.isEmpty()) {
-            item {
+            item(key = "empty_all", contentType = "empty") {
                 OutlinedCard(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -564,7 +629,7 @@ fun HomeSearchScreen(
                 }
             }
         } else if (matches.isEmpty()) {
-            item {
+            item(key = "empty_match", contentType = "empty") {
                 OutlinedCard(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -591,13 +656,9 @@ fun HomeSearchScreen(
         }
 
         // ---------- SEARCH RESULTS ----------
-        items(matches, key = { it.bus.id }) { item ->
+        items(items = matches, key = { it.bus.id }, contentType = { "bus_result" }) { item ->
             val bus = item.bus
             val isNext = bus.id == nextMatchId
-            val routeParts = item.route.name.trim().split(" ", limit = 2)
-            val routeNoBadge = routeParts.firstOrNull()?.takeIf { it.any(Char::isDigit) }
-            val routeTitle = if (routeNoBadge != null && routeParts.size > 1) routeParts[1] else item.route.name
-            val (badgeBg, badgeFg) = routeBadgeColors(item.route.name)
 
             val diffMin = bus.minutes - now
             val durationStr = when {
@@ -618,6 +679,7 @@ fun HomeSearchScreen(
                     .padding(horizontal = 16.dp)
                     .clickable { onSelectBus(bus) },
                 shape = RoundedCornerShape(18.dp),
+                elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp),
                 colors = CardDefaults.elevatedCardColors(
                     containerColor = if (isNext) nextBg else MaterialTheme.colorScheme.surfaceContainerLow,
                     contentColor = if (isNext) nextFg else MaterialTheme.colorScheme.onSurface
@@ -636,14 +698,14 @@ fun HomeSearchScreen(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (routeNoBadge != null) {
+                                if (item.routeNoBadge != null) {
                                     Surface(
-                                        color = badgeBg,
-                                        contentColor = badgeFg,
+                                        color = item.badgeBg,
+                                        contentColor = item.badgeFg,
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
                                         Text(
-                                            text = routeNoBadge,
+                                            text = item.routeNoBadge,
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -659,13 +721,13 @@ fun HomeSearchScreen(
                             }
 
                             Text(
-                                text = routeTitle,
-                                style = MaterialTheme.typography.titleSmall,
+                                text = item.routeTitle,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
 
                             Text(
-                                text = "${bus.type} • Departs ${bus.startName}",
+                                text = "${bus.type} • from ${bus.startName}",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
