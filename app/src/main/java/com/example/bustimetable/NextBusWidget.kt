@@ -75,6 +75,7 @@ import java.time.LocalTime
 import androidx.glance.state.GlanceStateDefinition
 import androidx.glance.state.PreferencesGlanceStateDefinition
 
+
 private val StepKey = ActionParameters.Key<Int>("step")
 private val TickKey = longPreferencesKey("refresh_tick")
 
@@ -97,21 +98,25 @@ private val WidgetColors = ColorProviders(light = BlueBlack, dark = BlueBlack)
 
 // One shared instance, never closed
 private val dbLock = Any()
-private fun widgetDb(context: Context): AppDb = dbInstance ?: synchronized(StepKey) {
+private fun widgetDb(context: Context): AppDb = dbInstance ?: synchronized(dbLock) {
     dbInstance ?: Room.databaseBuilder(context.applicationContext, AppDb::class.java, "bus.db")
         .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
         .build()
         .also { dbInstance = it }
 }
 
-
-
 /** Call this from the app too, after buses or routes change. */
 suspend fun refreshAllWidgets(context: Context) {
     val app = context.applicationContext
-    GlanceAppWidgetManager(app).getGlanceIds(NextBusWidget::class.java).forEach { id ->
-        updateAppWidgetState(app, id) { it[TickKey] = System.currentTimeMillis() }
-        NextBusWidget().update(app, id)
+    val manager = GlanceAppWidgetManager(app)
+    val widget = NextBusWidget()
+    manager.getGlanceIds(NextBusWidget::class.java).forEach { id ->
+        updateAppWidgetState(app, PreferencesGlanceStateDefinition, id) { prefs ->
+            prefs.toMutablePreferences().apply {
+                this[TickKey] = System.currentTimeMillis()
+            }
+        }
+        widget.update(app, id)
     }
 }
 
@@ -253,10 +258,18 @@ private fun Header(state: WidgetState) {
         GlanceModifier.gFillMaxWidth().height(26.dp),
         verticalAlignment = GAlign.CenterVertically
     ) {
-        Box(GlanceModifier.defaultWeight().clickable(actionStartActivity<WidgetRoutePickerActivity>())) {
+        Box(
+            GlanceModifier
+                .defaultWeight()
+                .clickable(actionStartActivity<WidgetRoutePickerActivity>())
+        ) {
             Label(state.routeName, colors.onSurface, 12, true)
         }
-        Arrows(state)
+        SmallButton("↻", actionRunCallback<RefreshWidgetCallback>())
+        if (state.hasMultipleRoutes) {
+            Spacer(GlanceModifier.width(4.dp))
+            Arrows(state)
+        }
     }
 }
 
