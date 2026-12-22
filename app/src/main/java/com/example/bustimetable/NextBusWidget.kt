@@ -72,6 +72,8 @@ import androidx.room.Room
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalTime
+import androidx.glance.state.GlanceStateDefinition
+import androidx.glance.state.PreferencesGlanceStateDefinition
 
 private val StepKey = ActionParameters.Key<Int>("step")
 private val TickKey = longPreferencesKey("refresh_tick")
@@ -94,12 +96,15 @@ private val WidgetColors = ColorProviders(light = BlueBlack, dark = BlueBlack)
 @Volatile private var dbInstance: AppDb? = null
 
 // One shared instance, never closed
+private val dbLock = Any()
 private fun widgetDb(context: Context): AppDb = dbInstance ?: synchronized(StepKey) {
     dbInstance ?: Room.databaseBuilder(context.applicationContext, AppDb::class.java, "bus.db")
         .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
         .build()
         .also { dbInstance = it }
 }
+
+
 
 /** Call this from the app too, after buses or routes change. */
 suspend fun refreshAllWidgets(context: Context) {
@@ -150,6 +155,7 @@ private suspend fun loadState(context: Context): WidgetState {
 }
 
 class NextBusWidget : GlanceAppWidget() {
+    override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override val sizeMode: SizeMode = SizeMode.Responsive(
         setOf(
@@ -164,9 +170,11 @@ class NextBusWidget : GlanceAppWidget() {
         val initial = loadState(context)
 
         provideContent {
-            // Reading the tick here makes arrows and refresh redraw with new data
-            val tick = currentState<Preferences>()[TickKey]
-            val state by produceState(initial, tick) { value = loadState(context) }
+            val prefs = currentState<Preferences>()
+            val tick = prefs[TickKey] ?: 0L
+            val state by produceState(initial, key1 = tick) {
+                value = loadState(context)
+            }
 
             GlanceTheme(colors = WidgetColors) { WidgetContent(state) }
         }

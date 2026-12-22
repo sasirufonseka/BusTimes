@@ -34,6 +34,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.room.Room
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,6 +55,16 @@ fun App(dao: BusDao) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var openRoute by remember { mutableStateOf<BusRoute?>(null) }
     var detailBus by remember { mutableStateOf<Bus?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    DisposableEffect(tab, openRoute?.id) {
+        onDispose {
+            scope.launch {
+                refreshAllWidgets(context.applicationContext)
+            }
+        }
+    }
 
     val navItems = listOf(
         Triple("Home", Icons.Filled.Home, Icons.Outlined.Home),

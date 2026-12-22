@@ -28,7 +28,9 @@
         <activity
             android:name=".WidgetRoutePickerActivity"
             android:exported="false"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:taskAffinity="" />
 
         <receiver
             android:name=".NextBusWidgetReceiver"
