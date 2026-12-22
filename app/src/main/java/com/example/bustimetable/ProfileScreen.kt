@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import androidx.compose.material3.FilledTonalButton
+import androidx.core.content.edit
 
 private const val PROFILE_PREFS = "bustimes_profile_prefs"
 private const val KEY_HOME_STOP = "default_home_stop"
@@ -71,11 +72,11 @@ private const val KEY_HOME_STOP = "default_home_stop"
 private fun loadDefaultStop(ctx: Context): String =
     ctx.getSharedPreferences(PROFILE_PREFS, Context.MODE_PRIVATE).getString(KEY_HOME_STOP, "") ?: ""
 
+
 private fun saveDefaultStop(ctx: Context, stop: String) {
-    ctx.getSharedPreferences(PROFILE_PREFS, Context.MODE_PRIVATE)
-        .edit()
-        .putString(KEY_HOME_STOP, stop.trim())
-        .apply()
+    ctx.getSharedPreferences(PROFILE_PREFS, Context.MODE_PRIVATE).edit {
+        putString(KEY_HOME_STOP, stop.trim())
+    }
 }
 
 // ---------- TAB 3: PROFILE ----------
