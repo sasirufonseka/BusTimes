@@ -61,4 +61,5 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("androidx.glance:glance-material3:1.1.1")
+    implementation("androidx.core:core-splashscreen:1.0.1")
 }

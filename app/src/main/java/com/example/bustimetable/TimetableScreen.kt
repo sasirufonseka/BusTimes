@@ -392,6 +392,79 @@ fun RouteEditorDialog(
     )
 }
 
+@Composable
+private fun StopSuggestField(
+    label: String,
+    placeholder: String,
+    value: String,
+    suggestions: List<String>,
+    fieldColors: androidx.compose.material3.TextFieldColors,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var focused by remember { mutableStateOf(false) }
+
+    val matches = remember(value, suggestions) {
+        val q = value.trim()
+        val pool = suggestions.distinctBy { it.lowercase() }
+        if (q.isEmpty()) pool.take(5)
+        else pool
+            .filter { it.contains(q, ignoreCase = true) && !it.equals(q, ignoreCase = true) }
+            .take(5)
+    }
+
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = {
+                onValueChange(it)
+                focused = true
+            },
+            label = { Text(label) },
+            placeholder = { Text(placeholder) },
+            singleLine = true,
+            colors = fieldColors,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        if (focused && matches.isNotEmpty()) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                tonalElevation = 2.dp,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column {
+                    matches.forEachIndexed { idx, name ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onValueChange(name)
+                                    focused = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (idx < matches.lastIndex) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 // ---------- ADD / EDIT BUS DIALOG (M3 THEMED + ROUTE ROW + BLANK BOARDING) ----------
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -575,31 +648,30 @@ fun BusEditorDialog(
                     }
                 }
 
-                // From stop (Boarding) - blank on add, example shown as placeholder
-                OutlinedTextField(
+
+                val stopNames = remember(destinations) { destinations.map { it.name } }
+
+                StopSuggestField(
+                    label = "From stop (Boarding)",
+                    placeholder = "e.g. Moratuwa",
                     value = start,
-                    onValueChange = { start = it },
-                    label = { Text("From stop (Boarding)") },
-                    placeholder = { Text("e.g. Moratuwa") },
-                    singleLine = true,
-                    colors = fieldColors,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    suggestions = stopNames,
+                    fieldColors = fieldColors,
+                    onValueChange = { start = it }
                 )
 
-                // To stop + Fare side by side
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top
                 ) {
-                    OutlinedTextField(
+                    StopSuggestField(
+                        label = "To stop",
+                        placeholder = "e.g. SLIIT",
                         value = end,
+                        suggestions = stopNames,
+                        fieldColors = fieldColors,
                         onValueChange = { end = it },
-                        label = { Text("To stop") },
-                        placeholder = { Text("e.g. SLIIT") },
-                        singleLine = true,
-                        colors = fieldColors,
-                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1.3f)
                     )
                     OutlinedTextField(
@@ -612,33 +684,6 @@ fun BusEditorDialog(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(0.7f)
                     )
-                }
-
-                // Saved stops strip
-                if (destinations.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        destinations.take(10).forEach { d ->
-                            InputChip(
-                                selected = start.equals(d.name, ignoreCase = true),
-                                onClick = { start = d.name },
-                                label = { Text(d.name, style = MaterialTheme.typography.labelSmall) },
-                                trailingIcon = {
-                                    Icon(
-                                        Icons.Default.Close,
-                                        contentDescription = "Remove ${d.name}",
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .clickable { scope.launch { dao.deleteDestination(d) } }
-                                    )
-                                }
-                            )
-                        }
-                    }
                 }
 
                 // Departure time pill using tertiaryContainer

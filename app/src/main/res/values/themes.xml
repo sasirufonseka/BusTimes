@@ -2,4 +2,13 @@
 <resources>
 
     <style name="Theme.Bustimetable" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.App.Starting" parent="Theme.SplashScreen">
+        <!-- Background color behind your logo -->
+        <item name="windowSplashScreenBackground">#000000</item>
+        <!-- Your logo drawable -->
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_screen_inset</item>
+        <!-- Theme the app switches to right after the splash screen -->
+        <item name="postSplashScreenTheme">@style/Theme.Bustimetable</item>
+    </style>
 </resources>

@@ -137,7 +137,27 @@ fun ProfileScreen(dao: BusDao) {
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) }
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            Surface(
+                color = MaterialTheme.colorScheme.background,
+                tonalElevation = 2.dp
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Project by Sasiru Fonseka · BusTimes",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
     ) { pad ->
         Column(
             modifier = Modifier
@@ -314,7 +334,7 @@ fun ProfileScreen(dao: BusDao) {
                 }
             }
 
-            // ---------- 3-COLUMN STATS STRIP + BACKUP ----------
+            // ---------- 3-COLUMN STATS STRIP + BACKUP + CREDIT ----------
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -335,7 +355,10 @@ fun ProfileScreen(dao: BusDao) {
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     )
                 ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         Text(
                             text = "BACKUP & SHARING",
                             style = MaterialTheme.typography.labelSmall,
@@ -362,6 +385,7 @@ fun ProfileScreen(dao: BusDao) {
                         }
                     }
                 }
+
 
                 Spacer(Modifier.height(14.dp))
             }
