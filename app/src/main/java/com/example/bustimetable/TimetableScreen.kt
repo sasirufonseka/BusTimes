@@ -4,7 +4,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -26,18 +28,22 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalButton
+
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -48,6 +54,7 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -63,10 +70,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,14 +87,6 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
-import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.layout.Box
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.runtime.saveable.rememberSaveable
-
 
 // ---------- SCREEN 1: ROUTES (MATCHING HOME HERO + COLORED ROUTE BADGES) ----------
 @OptIn(ExperimentalFoundationApi::class)
@@ -130,7 +131,7 @@ fun RouteListScreen(dao: BusDao, onOpen: (BusRoute) -> Unit) {
                     ) {
                         Column {
                             Text(
-                                text = "BUSTIMES",
+                                text = "BUS TIMES",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -319,7 +320,7 @@ fun RouteListScreen(dao: BusDao, onOpen: (BusRoute) -> Unit) {
     }
 }
 
-// ---------- ADD / EDIT ROUTE DIALOG (ROUTE NO + START + ⇄ + END) ----------
+// ---------- ADD / EDIT ROUTE DIALOG ----------
 @Composable
 fun RouteEditorDialog(
     title: String,
@@ -333,11 +334,7 @@ fun RouteEditorDialog(
         val no = match?.groupValues?.get(1).orEmpty()
         val rest = match?.groupValues?.get(2) ?: trimmed
         val parts = rest.split("-", "→").map { it.trim() }
-        Triple(
-            no,
-            parts.getOrElse(0) { "" },
-            parts.getOrElse(1) { "" }
-        )
+        Triple(no, parts.getOrElse(0) { "" }, parts.getOrElse(1) { "" })
     }
 
     var routeNo by remember { mutableStateOf(parsed.first) }
@@ -346,6 +343,7 @@ fun RouteEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(24.dp),
         title = { Text(title, fontWeight = FontWeight.Bold) },
         text = {
@@ -366,17 +364,8 @@ fun RouteEditorDialog(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    FilledTonalIconButton(
-                        onClick = {
-                            val tmp = start
-                            start = end
-                            end = tmp
-                        }
-                    ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    FilledTonalIconButton(onClick = { val t = start; start = end; end = t }) {
                         Text("⇄", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -395,15 +384,340 @@ fun RouteEditorDialog(
                 enabled = start.isNotBlank() && end.isNotBlank(),
                 onClick = {
                     val prefix = if (routeNo.isNotBlank()) "${routeNo.trim()} " else ""
-                    val full = "$prefix${start.trim()} - ${end.trim()}".take(60)
-                    onSave(full)
+                    onSave("$prefix${start.trim()} - ${end.trim()}".take(60))
                 }
             ) { Text("Save") }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
+}
+
+// ---------- ADD / EDIT BUS DIALOG (M3 THEMED + ROUTE ROW + BLANK BOARDING) ----------
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BusEditorDialog(
+    title: String,
+    dao: BusDao,
+    route: BusRoute,
+    initialBus: Bus?,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, Int?, Int, String?) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val destinations by dao.destinations().collectAsState(initial = emptyList())
+
+    val endpoints = remember(route.name) {
+        val clean = route.name.trim().replaceFirst(Regex("^\\d+[A-Za-z]?\\s+"), "")
+        val parts = clean.split("-", "→").map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.size >= 2) parts[0] to parts[1] else null
+    }
+
+    var isReversed by remember(initialBus, endpoints) {
+        mutableStateOf(
+            if (endpoints != null && initialBus != null) {
+                val (a, b) = endpoints
+                initialBus.startName.equals(b, ignoreCase = true) ||
+                        initialBus.startName.contains("→ $a", ignoreCase = true)
+            } else {
+                false
+            }
+        )
+    }
+
+    val dirFrom = endpoints?.let { if (isReversed) it.second else it.first }
+    val dirTo = endpoints?.let { if (isReversed) it.first else it.second }
+
+    // Keep new bus entry blank so the example placeholder shows inside; preserve existing value on edit.
+    val initialCleanStart = remember(initialBus) {
+        initialBus?.startName
+            ?.replace(Regex("\\s*\\(→\\s*[^)]+\\)$"), "")
+            ?.trim()
+            .orEmpty()
+    }
+
+    var type by remember { mutableStateOf(initialBus?.type ?: BUS_TYPES.first()) }
+    var start by remember { mutableStateOf(initialCleanStart) }
+    var end by remember { mutableStateOf(initialBus?.endName.orEmpty()) }
+    var fareText by remember { mutableStateOf(initialBus?.fare?.toString().orEmpty()) }
+    var minutes by remember { mutableStateOf<Int?>(initialBus?.minutes) }
+    var via by remember { mutableStateOf<String?>(initialBus?.via) }
+    var showTimePicker by remember { mutableStateOf(false) }
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        focusedBorderColor = MaterialTheme.colorScheme.primary,
+        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+        focusedLabelColor = MaterialTheme.colorScheme.primary,
+        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurface,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Route / direction line on its own row
+                if (dirFrom != null && dirTo != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                isReversed = !isReversed
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "ROUTE DIRECTION",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "$dirFrom → $dirTo",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                shape = CircleShape
+                            ) {
+                                Text(
+                                    text = "⇄",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Bus type pills (horizontal strip)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    BUS_TYPES.forEach { t ->
+                        val (bg, fg) = busTypeColors(t)
+                        FilterChip(
+                            selected = type == t,
+                            onClick = { type = t },
+                            label = { Text(t, style = MaterialTheme.typography.labelMedium) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = bg,
+                                selectedLabelColor = fg
+                            )
+                        )
+                    }
+                }
+
+                // Via chips (horizontal strip)
+                val viaChoices = viaOptions(route)
+                if (viaChoices.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Via:",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        viaChoices.forEach { v ->
+                            val (bg, fg) = viaColors(v)
+                            FilterChip(
+                                selected = via == v,
+                                onClick = { via = if (via == v) null else v },
+                                label = { Text(v, style = MaterialTheme.typography.labelMedium) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    selectedContainerColor = bg,
+                                    selectedLabelColor = fg
+                                )
+                            )
+                        }
+                    }
+                }
+
+                // From stop (Boarding) - blank on add, example shown as placeholder
+                OutlinedTextField(
+                    value = start,
+                    onValueChange = { start = it },
+                    label = { Text("From stop (Boarding)") },
+                    placeholder = { Text("e.g. Moratuwa") },
+                    singleLine = true,
+                    colors = fieldColors,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                // To stop + Fare side by side
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = end,
+                        onValueChange = { end = it },
+                        label = { Text("To stop") },
+                        placeholder = { Text("e.g. SLIIT") },
+                        singleLine = true,
+                        colors = fieldColors,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1.3f)
+                    )
+                    OutlinedTextField(
+                        value = fareText,
+                        onValueChange = { input -> fareText = input.filter(Char::isDigit).take(5) },
+                        label = { Text("Fare (Rs)") },
+                        placeholder = { Text("120") },
+                        singleLine = true,
+                        colors = fieldColors,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(0.7f)
+                    )
+                }
+
+                // Saved stops strip
+                if (destinations.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        destinations.take(10).forEach { d ->
+                            InputChip(
+                                selected = start.equals(d.name, ignoreCase = true),
+                                onClick = { start = d.name },
+                                label = { Text(d.name, style = MaterialTheme.typography.labelSmall) },
+                                trailingIcon = {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = "Remove ${d.name}",
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clickable { scope.launch { dao.deleteDestination(d) } }
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+
+                // Departure time pill using tertiaryContainer
+                Surface(
+                    color = if (minutes != null) {
+                        MaterialTheme.colorScheme.tertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    },
+                    contentColor = if (minutes != null) {
+                        MaterialTheme.colorScheme.onTertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showTimePicker = true }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = minutes?.let { "Departure: ${fmt(it)}" } ?: "Pick departure time",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (minutes != null) "Change" else "Select",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = start.isNotBlank() && minutes != null,
+                onClick = {
+                    val cleanStop = start.trim().take(40)
+                    val cleanEnd = end.trim().take(40)
+                    val parsedFare = fareText.trim().toIntOrNull()
+
+                    scope.launch {
+                        dao.addDestination(Destination(cleanStop))
+                        if (cleanEnd.isNotBlank()) {
+                            dao.addDestination(Destination(cleanEnd))
+                        }
+                    }
+
+                    val savedStartName = if (
+                        dirFrom != null &&
+                        dirTo != null &&
+                        !cleanStop.equals(dirFrom, ignoreCase = true)
+                    ) {
+                        "$cleanStop (→ $dirTo)".take(60)
+                    } else {
+                        cleanStop
+                    }
+                    onSave(type, savedStartName, cleanEnd, parsedFare, minutes!!, via)
+                }
+            ) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+
+    if (showTimePicker) {
+        BusTimePickerDialog(
+            initialMinutes = minutes ?: 480,
+            onDismiss = { showTimePicker = false },
+            onConfirm = { picked ->
+                minutes = picked
+                showTimePicker = false
+            }
+        )
+    }
 }
 
 // ---------- SCREEN 2: BUSES ON A ROUTE (M3 + TYPE PILLS + TYPE FILTER) ----------
@@ -718,242 +1032,6 @@ fun BusListScreen(dao: BusDao, route: BusRoute, onBack: () -> Unit) {
     detailBus?.let { BusDetailDialog(dao, it) { detailBus = null } }
 }
 
-// ---------- ADD / EDIT BUS DIALOG WITH DIRECTION FLIP (⇄) & M3 TIME PICKER ----------
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-fun BusEditorDialog(
-    title: String,
-    dao: BusDao,
-    route: BusRoute,
-    initialBus: Bus?,
-    onDismiss: () -> Unit,
-    onSave: (String, String, String, Int?, Int, String?) -> Unit
-) {
-    val scope = rememberCoroutineScope()
-    val destinations by dao.destinations().collectAsState(initial = emptyList())
-
-    val endpoints = remember(route.name) {
-        val clean = route.name.trim().replaceFirst(Regex("^\\d+[A-Za-z]?\\s+"), "")
-        val parts = clean.split("-", "→").map { it.trim() }.filter { it.isNotEmpty() }
-        if (parts.size >= 2) parts[0] to parts[1] else null
-    }
-
-    var isReversed by remember(initialBus, endpoints) {
-        mutableStateOf(
-            if (endpoints != null && initialBus != null) {
-                val (a, b) = endpoints
-                initialBus.startName.equals(b, ignoreCase = true) ||
-                        initialBus.startName.contains("→ $a", ignoreCase = true)
-            } else {
-                false
-            }
-        )
-    }
-
-    val dirFrom = endpoints?.let { if (isReversed) it.second else it.first }
-    val dirTo = endpoints?.let { if (isReversed) it.first else it.second }
-
-    val initialCleanStart = remember(initialBus, dirFrom) {
-        val raw = initialBus?.startName?.replace(Regex("\\s*\\(→\\s*[^)]+\\)$"), "")?.trim()
-        raw ?: dirFrom.orEmpty()
-    }
-
-    var type by remember { mutableStateOf(initialBus?.type ?: BUS_TYPES[0]) }
-    var start by remember { mutableStateOf(initialCleanStart) }
-    var minutes by remember { mutableStateOf<Int?>(initialBus?.minutes) }
-    var via by remember { mutableStateOf<String?>(initialBus?.via) }
-    var end by remember { mutableStateOf(initialBus?.endName.orEmpty()) }
-    var fareText by remember { mutableStateOf(initialBus?.fare?.toString().orEmpty()) }
-    var showTimePicker by remember { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(24.dp),
-        title = { Text(title, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (dirFrom != null && dirTo != null) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "DIRECTION",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = "$dirFrom → $dirTo",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            FilledTonalIconButton(
-                                onClick = {
-                                    val oldFrom = dirFrom
-                                    val newFrom = dirTo
-                                    isReversed = !isReversed
-                                    if (start.isBlank() || start.equals(oldFrom, ignoreCase = true)) {
-                                        start = newFrom
-                                    }
-                                }
-                            ) {
-                                Text(
-                                    text = "⇄",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-                }
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    BUS_TYPES.forEach { t ->
-                        FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t) })
-                    }
-                }
-
-                val viaChoices = viaOptions(route)
-                if (viaChoices.isNotEmpty()) {
-                    Text("Via", style = MaterialTheme.typography.labelMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        viaChoices.forEach { v ->
-                            val (bg, fg) = viaColors(v)
-                            FilterChip(
-                                selected = via == v,
-                                onClick = { via = if (via == v) null else v },
-                                label = { Text(v) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = bg,
-                                    selectedLabelColor = fg
-                                )
-                            )
-                        }
-                    }
-                }
-
-                if (destinations.isNotEmpty()) {
-                    Text("Saved stops", style = MaterialTheme.typography.labelMedium)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        destinations.forEach { d ->
-                            InputChip(
-                                selected = start.equals(d.name, ignoreCase = true),
-                                onClick = { start = d.name },
-                                label = { Text(d.name) },
-                                trailingIcon = {
-                                    Icon(
-                                        Icons.Default.Close,
-                                        contentDescription = "Remove ${d.name}",
-                                        modifier = Modifier
-                                            .size(18.dp)
-                                            .clickable { scope.launch { dao.deleteDestination(d) } }
-                                    )
-                                }
-                            )
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = start,
-                    onValueChange = { start = it },
-                    label = { Text("Boarding / Starting stop (e.g. Moratuwa)") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = end,
-                    onValueChange = { end = it },
-                    label = { Text("End / Alighting stop (e.g. SLIIT)") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = fareText,
-                    onValueChange = { input -> fareText = input.filter { it.isDigit() }.take(5) },
-                    label = { Text("Bus fare in LKR (optional)") },
-                    placeholder = { Text("e.g. 120") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                FilledTonalButton(
-                    onClick = { showTimePicker = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text(minutes?.let { "Departure time: ${fmt(it)}" } ?: "Pick departure time")
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = start.isNotBlank() && minutes != null,
-                onClick = {
-                    val cleanStop = start.trim().take(40)
-                    val cleanEnd = end.trim().take(40)
-                    val parsedFare = fareText.trim().toIntOrNull()
-
-                    scope.launch {
-                        dao.addDestination(Destination(cleanStop))
-                        if (cleanEnd.isNotBlank()) {
-                            dao.addDestination(Destination(cleanEnd))
-                        }
-                    }
-
-                    val savedStartName = if (
-                        dirFrom != null &&
-                        dirTo != null &&
-                        !cleanStop.equals(dirFrom, ignoreCase = true)
-                    ) {
-                        "$cleanStop (→ $dirTo)".take(60)
-                    } else {
-                        cleanStop
-                    }
-                    onSave(type, savedStartName, cleanEnd, parsedFare, minutes!!, via)
-                }
-            ) { Text("Save") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        }
-    )
-
-    if (showTimePicker) {
-        BusTimePickerDialog(
-            initialMinutes = minutes ?: 480,
-            onDismiss = { showTimePicker = false },
-            onConfirm = { picked ->
-                minutes = picked
-                showTimePicker = false
-            }
-        )
-    }
-}
-
 // ---------- POPUP: ARRIVAL DETAILS FOR ONE BUS (M3 + COLORED PILL BADGES) ----------
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -975,19 +1053,14 @@ fun BusDetailDialog(dao: BusDao, bus: Bus, onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(24.dp),
-        title = {
-            Text(
-                text = "Scheduled ${fmt(bus.minutes)}",
-                fontWeight = FontWeight.Bold
-            )
-        },
+        title = { Text("Scheduled ${fmt(bus.minutes)}", fontWeight = FontWeight.Bold) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Highlighted Route Box
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -1002,17 +1075,11 @@ fun BusDetailDialog(dao: BusDao, bus: Bus, onDismiss: () -> Unit) {
                     )
                 }
 
-                // Colored Rounded Badges: Bus Type, Bus Fare, Via
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Bus Type Pill
-                    Surface(
-                        color = typeBg,
-                        contentColor = typeFg,
-                        shape = RoundedCornerShape(50)
-                    ) {
+                    Surface(color = typeBg, contentColor = typeFg, shape = RoundedCornerShape(50)) {
                         Text(
                             text = bus.type,
                             style = MaterialTheme.typography.labelLarge,
@@ -1021,7 +1088,6 @@ fun BusDetailDialog(dao: BusDao, bus: Bus, onDismiss: () -> Unit) {
                         )
                     }
 
-                    // Bus Fare Pill (only shown when fare is saved)
                     bus.fare?.let { fare ->
                         Surface(
                             color = Color(0xFFC8E6C9),
@@ -1037,14 +1103,9 @@ fun BusDetailDialog(dao: BusDao, bus: Bus, onDismiss: () -> Unit) {
                         }
                     }
 
-                    // Via Pill (optional)
                     bus.via?.let { v ->
                         val (viaBg, viaFg) = viaColors(v)
-                        Surface(
-                            color = viaBg,
-                            contentColor = viaFg,
-                            shape = RoundedCornerShape(50)
-                        ) {
+                        Surface(color = viaBg, contentColor = viaFg, shape = RoundedCornerShape(50)) {
                             Text(
                                 text = "via $v",
                                 style = MaterialTheme.typography.labelLarge,
@@ -1115,7 +1176,7 @@ fun BusDetailDialog(dao: BusDao, bus: Bus, onDismiss: () -> Unit) {
     }
 }
 
-// ---------- M3 TIME PICKER DIALOG (USES APP THEME COLOURS) ----------
+// ---------- M3 TIME PICKER DIALOG ----------
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BusTimePickerDialog(
@@ -1131,6 +1192,7 @@ fun BusTimePickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(28.dp),
         title = { Text("Select time", fontWeight = FontWeight.Bold) },
         text = { TimePicker(state = state) },
@@ -1139,10 +1201,6 @@ fun BusTimePickerDialog(
                 Text("OK", fontWeight = FontWeight.Bold)
             }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

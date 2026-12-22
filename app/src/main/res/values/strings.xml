@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Bus times</string>
+    <string name="widget_next_bus_desc">Shows the next bus time, type, and via stop for your selected route.</string>
 </resources>

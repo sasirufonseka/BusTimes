@@ -282,7 +282,7 @@ fun HomeSearchScreen(
                 ) {
                     Column {
                         Text(
-                            text = "BUSTIMES",
+                            text = "BUS TIMES",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
