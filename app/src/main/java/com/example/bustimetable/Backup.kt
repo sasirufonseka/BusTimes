@@ -22,7 +22,9 @@ data class ExportBus(
     val startName: String,
     val minutes: Int,
     val via: String?,
-    val arrivals: List<Pair<Int, Long>>   // (minutes, epoch day); only filled when included
+    val endName: String,
+    val fare: Int?,
+    val arrivals: List<Pair<Int, Long>>
 )
 
 data class ExportRoute(val name: String, val buses: List<ExportBus>)
@@ -48,6 +50,8 @@ suspend fun buildBackupJson(dao: BusDao, routeIds: Set<Long>, includeArrivals: B
             bo.put("startName", b.startName)
             bo.put("minutes", b.minutes)
             b.via?.let { bo.put("via", it) }
+            if (b.endName.isNotBlank()) bo.put("endName", b.endName)
+            b.fare?.let { bo.put("fare", it) }
             if (includeArrivals) {
                 val arr = JSONArray()
                 dao.arrivalsOnce(b.id).forEach { a ->
@@ -94,6 +98,8 @@ fun parseBackup(text: String): List<ExportRoute> {
             if (start.isEmpty()) continue
             val type = bo.optString("type").let { if (it in BUS_TYPES) it else BUS_TYPES[0] }
             val via = bo.optString("via", "").takeIf { it in ROUTE_17_VIA }
+            val end = if (bo.isNull("endName")) "" else bo.optString("endName").trim().take(40)
+            val fare = if (bo.isNull("fare")) null else bo.optInt("fare", -1).takeIf { it in 0..99999 }
 
             val arrivals = mutableListOf<Pair<Int, Long>>()
             bo.optJSONArray("arrivals")?.let { arr ->
@@ -104,7 +110,7 @@ fun parseBackup(text: String): List<ExportRoute> {
                     if (am in 0..1439 && day in 0L..100_000L) arrivals.add(am to day)
                 }
             }
-            buses.add(ExportBus(type, start, minutes, via, arrivals))
+            buses.add(ExportBus(type, start, minutes, via, end, fare, arrivals))
         }
         out.add(ExportRoute(name, buses))
     }
@@ -131,11 +137,21 @@ suspend fun importRoutes(dao: BusDao, routes: List<ExportRoute>): ImportResult {
             val key = Triple(b.type, b.startName, b.minutes) to b.via
             if (key in have) { busesSkipped++; continue }
             val busId = dao.addBus(
-                Bus(routeId = routeId, type = b.type, startName = b.startName, minutes = b.minutes, via = b.via)
+                Bus(
+                    routeId = routeId,
+                    type = b.type,
+                    startName = b.startName,
+                    minutes = b.minutes,
+                    via = b.via,
+                    endName = b.endName,
+                    fare = b.fare
+                )
             )
             have.add(key)
             busesAdded++
-            dao.addDestination(Destination(b.startName))
+            val cleanStop = b.startName.replace(Regex("\\s*\\(→\\s*[^)]+\\)$"), "").trim().take(40)
+            if (cleanStop.isNotBlank()) dao.addDestination(Destination(cleanStop))
+            if (b.endName.isNotBlank()) dao.addDestination(Destination(b.endName))
             for ((m, d) in b.arrivals) {
                 dao.addArrival(Arrival(busId = busId, minutes = m, day = d))
                 arrivalsAdded++
