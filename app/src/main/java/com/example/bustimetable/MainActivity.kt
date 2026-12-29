@@ -40,6 +40,11 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import androidx.activity.compose.BackHandler
+import kotlin.time.Duration.Companion.seconds
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+
 
 class MainActivity : ComponentActivity() {
     private var ready = false
@@ -57,7 +62,7 @@ class MainActivity : ComponentActivity() {
 
         lifecycleScope.launch {
             // opens the database while the logo is showing; gives up after 2 seconds
-            withTimeoutOrNull(2000) { dao.routes().first() }
+            withTimeoutOrNull(2.seconds) { dao.routes().first() }
             ready = true
         }
 
@@ -72,6 +77,12 @@ fun App(dao: BusDao) {
     var detailBus by remember { mutableStateOf<Bus?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
+
+
+    BackHandler(enabled = tab != 0 && openRoute == null && detailBus == null) {
+        tab = 0
+    }
 
     DisposableEffect(tab, openRoute?.id) {
         onDispose {
@@ -114,30 +125,36 @@ fun App(dao: BusDao) {
         }
     ) { inner ->
         Box(Modifier.padding(inner).consumeWindowInsets(inner)) {
-            when (tab) {
-                0 -> {
-                    val r = openRoute
-                    if (r != null) {
-                        BusListScreen(dao, r) { openRoute = null }
-                    } else {
-                        HomeSearchScreen(
-                            dao = dao,
-                            onSelectBus = { detailBus = it },
-                            onOpenRoute = { openRoute = it },
-                            onManageRoutes = { tab = 1 }
-                        )
+            Crossfade(
+                targetState = tab,
+                animationSpec = tween(durationMillis = 160),
+                label = "tab_crossfade"
+            ) { currentTab ->
+                when (currentTab) {
+                    0 -> {
+                        val r = openRoute
+                        if (r != null) {
+                            BusListScreen(dao, r) { openRoute = null }
+                        } else {
+                            HomeSearchScreen(
+                                dao = dao,
+                                onSelectBus = { detailBus = it },
+                                onOpenRoute = { openRoute = it },
+                                onManageRoutes = { tab = 1 }
+                            )
+                        }
                     }
-                }
-                1 -> {
-                    val r = openRoute
-                    if (r != null) {
-                        BusListScreen(dao, r) { openRoute = null }
-                    } else {
-                        RouteListScreen(dao) { openRoute = it }
+                    1 -> {
+                        val r = openRoute
+                        if (r != null) {
+                            BusListScreen(dao, r) { openRoute = null }
+                        } else {
+                            RouteListScreen(dao) { openRoute = it }
+                        }
                     }
+                    2 -> ArrivalsScreen(dao)
+                    else -> ProfileScreen(dao)
                 }
-                2 -> ArrivalsScreen(dao)
-                else -> ProfileScreen(dao)
             }
         }
     }

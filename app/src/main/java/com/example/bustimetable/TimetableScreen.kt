@@ -87,6 +87,7 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
+import androidx.activity.compose.BackHandler
 
 // ---------- SCREEN 1: ROUTES (MATCHING HOME HERO + COLORED ROUTE BADGES) ----------
 @OptIn(ExperimentalFoundationApi::class)
@@ -778,6 +779,14 @@ fun BusListScreen(dao: BusDao, route: BusRoute, onBack: () -> Unit) {
     var selectedType by rememberSaveable { mutableStateOf<String?>(null) }
     var filterMenuOpen by remember { mutableStateOf(false) }
 
+    BackHandler(enabled = true) {
+        when {
+            filterMenuOpen -> filterMenuOpen = false
+            selectedType != null -> selectedType = null
+            else -> onBack()
+        }
+    }
+
     val filteredBuses = remember(buses, selectedType) {
         if (selectedType == null) buses
         else buses.filter { it.type.equals(selectedType, ignoreCase = true) }
@@ -1086,6 +1095,10 @@ fun BusDetailDialog(dao: BusDao, bus: Bus, onDismiss: () -> Unit) {
     val dateFormatter = remember { DateTimeFormatter.ofPattern("d MMM") }
     var showCustomPicker by remember { mutableStateOf(false) }
 
+    BackHandler(enabled = showCustomPicker) {
+        showCustomPicker = false
+    }
+
     fun record(minutes: Int) {
         scope.launch {
             dao.addArrival(Arrival(busId = bus.id, minutes = minutes, day = LocalDate.now().toEpochDay()))
@@ -1249,3 +1262,4 @@ fun BusTimePickerDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }
+
