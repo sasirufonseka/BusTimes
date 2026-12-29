@@ -5,7 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -68,6 +68,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalTime
 import kotlin.time.Duration.Companion.seconds
+import androidx.compose.ui.text.style.TextOverflow
 
 private val ARROW_DEST_REGEX = Regex("\\(→\\s*([^)]+)\\)")
 private val CLEAN_START_REGEX = Regex("\\s*\\(→\\s*[^)]+\\)$")
@@ -178,14 +179,19 @@ fun HomeSearchScreen(
     }
 
     val registeredStops = remember(indexedBuses, destinations) {
-        buildSet {
-            destinations.forEach { if (it.name.isNotBlank()) add(it.name.trim()) }
+        val raw = buildList {
+            destinations.forEach { if (it.name.isNotBlank()) add(it.name) }
             indexedBuses.forEach { item ->
                 val cleanStart = item.bus.startName.replace(CLEAN_START_REGEX, "").trim()
                 if (cleanStart.isNotBlank()) add(cleanStart)
-                if (item.bus.endName.isNotBlank()) add(item.bus.endName.trim())
+                if (item.bus.endName.isNotBlank()) add(item.bus.endName)
             }
-        }.sortedBy { it.lowercase() }
+        }
+        dedupeStopNames(raw)
+    }
+
+    val quickStops = remember(destinations) {
+        dedupeStopNames(destinations.map { it.name }, limit = 3)
     }
 
     val selectedRoute = remember(routes, selectedRouteId) {
@@ -568,16 +574,16 @@ fun HomeSearchScreen(
                     }
                 }
 
-                if (destinations.isNotEmpty()) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                if (quickStops.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        destinations.take(8).forEach { dest ->
+                        quickStops.forEach { stopName ->
                             val isSelected = if (activeField == 0) {
-                                startQuery.equals(dest.name, ignoreCase = true)
+                                startQuery.equals(stopName, ignoreCase = true)
                             } else {
-                                endQuery.equals(dest.name, ignoreCase = true)
+                                endQuery.equals(stopName, ignoreCase = true)
                             }
                             if (isSelected) {
                                 FilterChip(
@@ -585,15 +591,29 @@ fun HomeSearchScreen(
                                     onClick = {
                                         if (activeField == 0) startQuery = "" else endQuery = ""
                                     },
-                                    label = { Text(dest.name) }
+                                    label = {
+                                        Text(
+                                            text = stopName,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                             } else {
                                 AssistChip(
                                     onClick = {
-                                        if (activeField == 0) startQuery = dest.name
-                                        else endQuery = dest.name
+                                        if (activeField == 0) startQuery = stopName
+                                        else endQuery = stopName
                                     },
-                                    label = { Text(dest.name) }
+                                    label = {
+                                        Text(
+                                            text = stopName,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                             }
                         }
