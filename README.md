@@ -30,10 +30,9 @@ A simple, lightweight application for manually logging, organizing, and checking
 
 ## Requirements
 
-- **Platform:** ![Static Badge](https://img.shields.io/badge/Android-blue?style=flat&logo=android)
-- **Minimum Android version:** ![Static Badge](https://img.shields.io/badge/Android-8.0%20(API%2026)-blue?logo=android)
- or higher
-- **Internet:** ![Static Badge](https://img.shields.io/badge/Not_required-red)
+- **Platform:** ![Android](https://img.shields.io/badge/Android-blue?style=flat&logo=android)
+- **Minimum Version:** ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-blue?logo=android)
+- **Internet:** ![Not Required](https://img.shields.io/badge/Not-Required-success)
 
 
 ##  Getting Started
