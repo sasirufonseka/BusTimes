@@ -3,14 +3,17 @@
 A simple, lightweight application for manually logging, organizing, and checking bus departure times and routes.
 
 <p align="center">
-  <img src="images/timetable1.jpg" alt="Time Table Screen" width="250" />&nbsp;
-  <img src="images/arrivals.jpg" alt="Arrivals Screen" width="250" />&nbsp;
-  <img src="images/addtime.jpg" alt="Add bus Time " width="250" />
+  <img src="images/1.jpg" alt="Home Screen" width="250" />&nbsp;
+  <img src="images/2.jpg" alt="Timetable Screen" width="250" />&nbsp;
+  <img src="images/3.jpg" alt="Logs Screen" width="250" />&nbsp;
+  <img src="images/4.jpg" alt="detaild Card" width="250" />&nbsp;
+  <img src="images/5.jpg" alt="log add" width="250" />&nbsp;
+  <img src="images/6.jpg" alt="Arrivals Screen" width="250" />
  
 </p>
 <br>
 
-![Static Badge](https://img.shields.io/badge/Release-v1.0.0-blue?style=for-the-badge)
+![Static Badge](https://img.shields.io/badge/Release-v2.0.0-blue?style=for-the-badge)
 
 
 
