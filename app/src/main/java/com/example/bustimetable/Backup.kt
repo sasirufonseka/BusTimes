@@ -12,6 +12,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // ---------- BACKUP / SHARING (routes + bus times only) ----------
 const val BACKUP_APP_ID = "bustimetable"
@@ -69,6 +71,16 @@ suspend fun buildBackupJson(dao: BusDao, routeIds: Set<Long>, includeArrivals: B
     }
     root.put("routes", routesArr)
     return root.toString(2)
+}
+
+suspend fun importRoutesAndRefresh(
+    context: Context,
+    dao: BusDao,
+    routes: List<ExportRoute>
+): ImportResult = withContext(Dispatchers.IO) {
+    val result = importRoutes(dao, routes)
+    refreshAllWidgets(context.applicationContext)
+    result
 }
 
 // A file from another person is untrusted: check everything and cap sizes.

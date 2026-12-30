@@ -2,17 +2,20 @@ package com.example.bustimetable
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
@@ -31,23 +34,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.room.Room
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.launch
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
+import androidx.room.Room
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import androidx.activity.compose.BackHandler
 import kotlin.time.Duration.Companion.seconds
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
-
 
 class MainActivity : ComponentActivity() {
-    private var ready = false
+    @Volatile private var ready = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
@@ -61,12 +59,24 @@ class MainActivity : ComponentActivity() {
         val dao = db.dao()
 
         lifecycleScope.launch {
-            // opens the database while the logo is showing; gives up after 2 seconds
-            withTimeoutOrNull(2.seconds) { dao.routes().first() }
-            ready = true
+            try {
+                withContext(Dispatchers.IO) {
+                    withTimeoutOrNull(2.seconds) {
+                        dao.routes().first()
+                    }
+                }
+            } catch (_: Exception) {
+                // Keep first launch alive even if Room is still initializing
+            } finally {
+                ready = true
+            }
         }
 
-        setContent { BusTheme { App(dao) } }
+        setContent {
+            BusTheme {
+                App(dao)
+            }
+        }
     }
 }
 
@@ -75,29 +85,14 @@ fun App(dao: BusDao) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var openRoute by remember { mutableStateOf<BusRoute?>(null) }
     var detailBus by remember { mutableStateOf<Bus?>(null) }
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
-
 
     BackHandler(enabled = tab != 0 && openRoute == null && detailBus == null) {
         tab = 0
     }
 
-    DisposableEffect(tab, openRoute?.id) {
-        onDispose {
-            scope.launch {
-                refreshAllWidgets(context.applicationContext)
-            }
-        }
-    }
-
     val navItems = listOf(
         Triple("Home", Icons.Filled.Home, Icons.Outlined.Home),
-        Triple("Routes",
-            Icons.AutoMirrored.Filled.List,
-            Icons.AutoMirrored.Outlined.List
-        ),
+        Triple("Routes", Icons.AutoMirrored.Filled.List, Icons.AutoMirrored.Outlined.List),
         Triple("Arrivals", Icons.Filled.DateRange, Icons.Outlined.DateRange),
         Triple("Profile", Icons.Filled.Person, Icons.Outlined.Person)
     )
@@ -127,7 +122,7 @@ fun App(dao: BusDao) {
         Box(Modifier.padding(inner).consumeWindowInsets(inner)) {
             Crossfade(
                 targetState = tab,
-                animationSpec = tween(durationMillis = 160),
+                animationSpec = tween(durationMillis = 120),
                 label = "tab_crossfade"
             ) { currentTab ->
                 when (currentTab) {

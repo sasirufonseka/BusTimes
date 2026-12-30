@@ -65,6 +65,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import androidx.compose.material3.FilledTonalButton
 import androidx.core.content.edit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val PROFILE_PREFS = "bustimes_profile_prefs"
 private const val KEY_HOME_STOP = "default_home_stop"
@@ -469,7 +471,11 @@ fun ProfileScreen(dao: BusDao) {
                     r.copy(buses = r.buses.map { it.copy(arrivals = emptyList()) })
                 }
                 scope.launch {
-                    val res = importRoutes(dao, toImport)
+                    val res = withContext(Dispatchers.IO) {
+                        val imported = importRoutes(dao, toImport)
+                        refreshAllWidgets(ctx.applicationContext)
+                        imported
+                    }
                     message = "Added ${res.routesAdded} routes and ${res.busesAdded} buses" +
                             (if (res.busesSkipped > 0) " (${res.busesSkipped} already existed)" else "")
                 }

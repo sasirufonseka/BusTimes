@@ -74,7 +74,8 @@ import kotlinx.coroutines.launch
 import java.time.LocalTime
 import androidx.glance.state.GlanceStateDefinition
 import androidx.glance.state.PreferencesGlanceStateDefinition
-
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val StepKey = ActionParameters.Key<Int>("step")
 private val TickKey = longPreferencesKey("refresh_tick")
@@ -106,17 +107,27 @@ private fun widgetDb(context: Context): AppDb = dbInstance ?: synchronized(dbLoc
 }
 
 /** Call this from the app too, after buses or routes change. */
-suspend fun refreshAllWidgets(context: Context) {
+
+suspend fun refreshAllWidgets(context: Context) = withContext(Dispatchers.IO) {
     val app = context.applicationContext
     val manager = GlanceAppWidgetManager(app)
     val widget = NextBusWidget()
-    manager.getGlanceIds(NextBusWidget::class.java).forEach { id ->
-        updateAppWidgetState(app, PreferencesGlanceStateDefinition, id) { prefs ->
-            prefs.toMutablePreferences().apply {
-                this[TickKey] = System.currentTimeMillis()
+    val ids = try {
+        manager.getGlanceIds(NextBusWidget::class.java)
+    } catch (_: Exception) {
+        emptyList()
+    }
+    ids.forEach { id ->
+        try {
+            updateAppWidgetState(app, PreferencesGlanceStateDefinition, id) { prefs ->
+                prefs.toMutablePreferences().apply {
+                    this[TickKey] = System.currentTimeMillis()
+                }
             }
+            widget.update(app, id)
+        } catch (_: Exception) {
+            // Keep other widgets updating even if one id is stale
         }
-        widget.update(app, id)
     }
 }
 
@@ -130,33 +141,45 @@ private data class WidgetState(
     val hasMultipleRoutes: Boolean
 )
 
-private suspend fun loadState(context: Context): WidgetState {
-    val dao = widgetDb(context).dao()
-    val routes = dao.routes().first()
-    val savedId = RoutePrefs.getRouteId(context)
-    val route = routes.firstOrNull { it.id == savedId } ?: routes.firstOrNull()
+private suspend fun loadState(context: Context): WidgetState = withContext(Dispatchers.IO) {
+    try {
+        val dao = widgetDb(context).dao()
+        val routes = dao.routes().first()
+        val savedId = RoutePrefs.getRouteId(context)
+        val route = routes.firstOrNull { it.id == savedId } ?: routes.firstOrNull()
 
-    val now = LocalTime.now().let { it.hour * 60 + it.minute }
-    val buses = route?.let { dao.buses(it.id).first() }.orEmpty()
-    val upcoming = buses.filter { it.minutes >= now }.minByOrNull { it.minutes }
-    val next = upcoming ?: buses.minByOrNull { it.minutes }
-    val diff = upcoming?.let { it.minutes - now }
+        val now = LocalTime.now().let { it.hour * 60 + it.minute }
+        val buses = route?.let { dao.buses(it.id).first() }.orEmpty()
+        val upcoming = buses.filter { it.minutes >= now }.minByOrNull { it.minutes }
+        val next = upcoming ?: buses.minByOrNull { it.minutes }
+        val diff = upcoming?.let { it.minutes - now }
 
-    return WidgetState(
-        routeName = route?.name ?: "Choose route",
-        from = next?.startName?.ifBlank { null } ?: "-",
-        timeText = next?.let { fmt(it.minutes) } ?: "--:--",
-        remainingText = when {
-            next == null -> "No buses yet"
-            diff == null -> "Tomorrow"
-            diff == 0 -> "Departing now"
-            diff < 60 -> "In ${diff}m"
-            else -> "In ${diff / 60}h ${diff % 60}m"
-        },
-        busType = next?.type,
-        via = next?.via,
-        hasMultipleRoutes = routes.size > 1
-    )
+        WidgetState(
+            routeName = route?.name ?: "Choose route",
+            from = next?.startName?.ifBlank { null } ?: "-",
+            timeText = next?.let { fmt(it.minutes) } ?: "--:--",
+            remainingText = when {
+                next == null -> "No buses yet"
+                diff == null -> "Tomorrow"
+                diff == 0 -> "Departing now"
+                diff < 60 -> "In ${diff}m"
+                else -> "In ${diff / 60}h ${diff % 60}m"
+            },
+            busType = next?.type,
+            via = next?.via,
+            hasMultipleRoutes = routes.size > 1
+        )
+    } catch (_: Exception) {
+        WidgetState(
+            routeName = "BusTimes",
+            from = "-",
+            timeText = "--:--",
+            remainingText = "Tap to open",
+            busType = null,
+            via = null,
+            hasMultipleRoutes = false
+        )
+    }
 }
 
 class NextBusWidget : GlanceAppWidget() {
@@ -172,16 +195,35 @@ class NextBusWidget : GlanceAppWidget() {
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val initial = loadState(context)
+        val fallback = WidgetState(
+            routeName = "BusTimes",
+            from = "-",
+            timeText = "--:--",
+            remainingText = "Tap to open",
+            busType = null,
+            via = null,
+            hasMultipleRoutes = false
+        )
+        val initial = try {
+            loadState(context)
+        } catch (_: Exception) {
+            fallback
+        }
 
         provideContent {
             val prefs = currentState<Preferences>()
             val tick = prefs[TickKey] ?: 0L
             val state by produceState(initial, key1 = tick) {
-                value = loadState(context)
+                value = try {
+                    loadState(context)
+                } catch (_: Exception) {
+                    fallback
+                }
             }
 
-            GlanceTheme(colors = WidgetColors) { WidgetContent(state) }
+            GlanceTheme(colors = WidgetColors) {
+                WidgetContent(state)
+            }
         }
     }
 }
